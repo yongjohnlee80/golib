@@ -64,6 +64,7 @@ func (c *EditorCore) restore(s textSnap) {
 		c.clampNormal()
 	}
 	c.rev = s.rev // the snapshot's revision, not a new one: Modified compares it with the saved
+	c.changeCount++
 	c.notifyEdited()
 }
 

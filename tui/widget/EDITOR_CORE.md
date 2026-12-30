@@ -109,6 +109,11 @@ new document, which is unmodified.
 that read the text before waiting on something (a server's answer) compares the revision it read
 with `Revision()` to know whether the text has changed since.
 
+`Buffer.Changes()` counts instead of naming: one more at every edit, undo, redo and `SetValue`. An
+undo gives back an old revision and still raises the count, so the count orders the texts: a greater
+one is always the later. It is what to hand a reader that must be told of texts in order, such as a
+language server.
+
 ## Buffers
 
 A `Buffer` is an open document: its text, undo and redo, the marks, its revision and saved

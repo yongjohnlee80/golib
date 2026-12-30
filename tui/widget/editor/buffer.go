@@ -44,6 +44,9 @@ type bufferState struct {
 	// rev is the text's revision, a fresh value at every edit (revs counts them out, per buffer),
 	// and savedRev the revision MarkSaved recorded: Modified compares the two.
 	rev, savedRev, revs uint64
+	// changeCount is how often the text was changed: raised wherever rev is assigned, an undo's old
+	// revision included, and kept out of the undo snapshots, so it never goes back (Buffer.Changes)
+	changeCount uint64
 	// hlFrom is the first line changed that the highlighter has not looked at yet: an edit takes
 	// the buffer's change mark for the layout and leaves it here (takeHighlightChanged).
 	hlFrom        int
@@ -152,6 +155,12 @@ func (b *Buffer) MarkSaved() { b.s.savedRev = b.s.rev }
 // Revision is the text's revision: a new value at every edit, an undo back to a revision its own
 // again. Revisions are a buffer's own; two buffers may share a value.
 func (b *Buffer) Revision() uint64 { return b.s.rev }
+
+// Changes counts the text's changes: one more at every edit, every undo and redo, and every
+// SetValue, so it never goes back, as Revision does on an undo. A reader told of the text at one
+// count, a language server's document version say, has it still while the count is the same, and a
+// greater count is always the later text. The text a buffer is made with (BufferText) is no change.
+func (b *Buffer) Changes() uint64 { return b.s.changeCount }
 
 // SetName names the buffer as the jump list knows it: what an editor showing it records in each
 // jump (JumpPos.Doc), and what a jump to another document asks the host to show.

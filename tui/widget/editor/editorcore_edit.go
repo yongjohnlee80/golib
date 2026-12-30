@@ -38,8 +38,9 @@ type TextRange struct{ From, To TextPos }
 func (r TextRange) Empty() bool { return r.From == r.To }
 
 // newRevision is a revision no text has had: a counter, so undoing to an old text and editing
-// again never lands back on a revision MarkSaved recorded.
+// again never lands back on a revision MarkSaved recorded. Each is a change of the text (Changes).
 func (c *EditorCore) newRevision() uint64 {
+	c.changeCount++
 	c.revs++
 	return c.revs
 }
