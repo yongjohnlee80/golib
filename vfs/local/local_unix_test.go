@@ -98,3 +98,19 @@ func TestPerm(t *testing.T) {
 		t.Fatalf("after replace mode = %v, want 0750", st.Mode().Perm())
 	}
 }
+
+// TestAFileItsOwnerCannotReadIsStillSaved: a write can't read back a file whose mode gives its owner
+// no read. Its version is the entry's all the same, so the next conditional write goes through.
+func TestAFileItsOwnerCannotReadIsStillSaved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	f, _ := newLocal(t)
+	first, err := f.WriteFile(bg, "a.md", strings.NewReader("one"), vfs.WithPerm(0o200))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteFileIf(bg, "a.md", strings.NewReader("two"), first.Version); err != nil {
+		t.Fatalf("the save after it: %v", err)
+	}
+}

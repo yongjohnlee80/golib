@@ -145,11 +145,11 @@ func (f *FS) write(ctx context.Context, name string, r io.Reader, c cond, opts [
 	if err := f.afterCommit(name, p); err != nil {
 		return vfs.FileInfo{}, err
 	}
-	fi, err := f.readback(root, name, w)
+	out, err := f.readback(root, name, w)
 	if err != nil {
 		return vfs.FileInfo{}, &vfs.CommitError{Path: name, Err: err}
 	}
-	return info(name, fi), nil
+	return out, nil
 }
 
 // written is what a write put in its temporary file: the file's own stat, before the commit, and its
@@ -183,44 +183,45 @@ func fill(ctx context.Context, t *os.File, r io.Reader, perm fs.FileMode) (writt
 	return w, err
 }
 
-// readback is the entry a write left at name. Another process may have written there between the
-// commit and this look: the entry is then its, and its version answered as this write's would have
-// the caller's next conditional write overwrite it without a conflict. So an entry that is not the
-// file this write committed is answered as that file was, whose version no longer matches.
-//
-// The commit itself moves the ctime, so it is not compared. A time alone may differ without another
-// writer (a network filesystem's own clock): the content then decides.
-func (f *FS) readback(root *os.Root, name string, w written) (os.FileInfo, error) {
+// foreign begins the version a write answers when the entry is no longer what it wrote. versionOf
+// makes none like it, so it matches no entry.
+const foreign = "other:"
+
+// readback is what a write left at name. Another process may have written there between the commit
+// and this look: the entry is then its, and its version answered as this write's would have the
+// caller's next conditional write overwrite it without a conflict. No stat tells the two apart, since
+// the commit moves the ctime itself and a writer may keep the size and set the time back. So the
+// content decides, read from the entry that was found; one that is not this write's is answered as the
+// file this write committed, under a version that matches nothing.
+func (f *FS) readback(root *os.Root, name string, w written) (vfs.FileInfo, error) {
 	fi, err := f.lstat(root, name)
 	if err != nil {
-		return nil, err
+		return vfs.FileInfo{}, err
 	}
-	if sameFile(w.fi, fi) && fi.Size() == w.fi.Size() && fi.ModTime().Equal(w.fi.ModTime()) {
-		return fi, nil
+	if fi.Mode().IsRegular() && fi.Size() == w.fi.Size() && f.holds(root, name, fi, w) {
+		return info(name, fi), nil // a write since this look has moved the entry on from fi's version
 	}
-	// the size first: a file of another is not read at all
-	if fi.Mode().IsRegular() && fi.Size() == w.fi.Size() && f.holds(root, name, w.sum) {
-		if after, err := f.lstat(root, name); err == nil && versionOf(after) == versionOf(fi) {
-			return fi, nil // what was read is this entry's
-		}
-	}
-	return w.fi, nil
+	out := info(name, w.fi)
+	out.Version = foreign + out.Version
+	return out, nil
 }
 
-// holds reports whether the file at name reads whole as the content whose sum is sum.
-func (f *FS) holds(root *os.Root, name string, sum uint64) bool {
+// holds reports whether the file at name, found as fi, reads whole as what w wrote. A file that
+// can't be opened (its mode gives its owner no read) is taken as w's when it is the same file with
+// the same time: refused, no save of it could ever be followed by another.
+func (f *FS) holds(root *os.Root, name string, fi os.FileInfo, w written) bool {
 	file, err := root.OpenFile(name, readFlags, 0)
 	if err != nil {
-		return false
+		return sameFile(w.fi, fi) && fi.ModTime().Equal(w.fi.ModTime())
 	}
 	defer file.Close()
-	if st, err := file.Stat(); err != nil || !st.Mode().IsRegular() {
-		return false
+	if st, err := fileStat(file); err != nil || !st.Mode().IsRegular() || versionOf(st) != versionOf(fi) {
+		return false // not the entry that was found
 	}
 	var got maphash.Hash
 	got.SetSeed(sumSeed)
-	_, err = io.Copy(&got, file)
-	return err == nil && got.Sum64() == sum
+	_, err = io.Copy(&got, io.LimitReader(file, fi.Size()+1)) // one that grows is not read on and on
+	return err == nil && got.Sum64() == w.sum
 }
 
 // commitFailed maps a failed commit rename. Only a no-replace commit gives EEXIST and the flag errnos

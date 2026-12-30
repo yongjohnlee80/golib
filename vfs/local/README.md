@@ -66,9 +66,9 @@ changes the inode; an in-place edit moves mtime and ctime, and ctime cannot be s
 Limits: the filesystem's timestamp granularity, and inode reuse after delete + create. Hash content
 yourself when you need content identity.
 
-The version a write returns is of what that write left. When another program has written the file
-before the write could look at it again, the version returned no longer matches the entry, so the next
-`WriteFileIf` with it is a conflict and overwrites nothing.
+The version a write returns is of what that write left: it reads the entry back once and compares the
+content. When another program has written the file by then, the version returned matches no entry, so
+the next `WriteFileIf` with it is a conflict and overwrites nothing.
 
 ## Watching (Linux)
 

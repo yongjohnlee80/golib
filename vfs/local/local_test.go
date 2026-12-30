@@ -249,6 +249,16 @@ func TestAWritesVersionIsNeverAnothersWrite(t *testing.T) {
 			}
 			return os.Rename(p+".new", p)
 		}, "them"},
+		{"written in place, its size and time the write's", func(p string) error {
+			st, err := os.Stat(p)
+			if err != nil {
+				return err
+			}
+			if err := put(p, "them"); err != nil {
+				return err
+			}
+			return os.Chtimes(p, st.ModTime(), st.ModTime())
+		}, "them"},
 		{"replaced, its size and time the write's", func(p string) error {
 			st, err := os.Stat(p)
 			if err != nil {
@@ -289,6 +299,10 @@ func TestAWritesVersionIsNeverAnothersWrite(t *testing.T) {
 				mine := c.holds == "mine"
 				if (got.Version == now.Version) != mine {
 					t.Errorf("the write's version is the entry's: %v, and the content is the write's: %v", !mine, mine)
+				}
+				// not only unlike this entry's: a filesystem may tell so little that two entries look alike
+				if strings.HasPrefix(string(got.Version), foreign) == mine {
+					t.Errorf("the write's version is %s, and the content is the write's: %v", got.Version, mine)
 				}
 				_, err = f.WriteFileIf(bg, "a.md", strings.NewReader("next"), got.Version)
 				if mine {
