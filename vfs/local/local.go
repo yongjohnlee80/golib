@@ -56,8 +56,8 @@ func WithLogger(l logger.Logger) Option { return func(c *config) { c.log = l } }
 
 // RootPerOperation opens the root for each operation and closes it after, instead of holding it from
 // New to Close: nothing holds the directory between operations, so it can be removed or renamed
-// meanwhile (on Windows a directory an open handle holds can be neither). An operation keeps one
-// root for its whole length: a write's from its temporary file to its commit; on Windows and macOS, a
+// meanwhile (on Windows a directory an open handle holds can be neither; the root of an operation under
+// way lets it be deleted all the same, openRootShared). An operation keeps one root for its whole length: a write's from its temporary file to its commit; on Windows and macOS, a
 // watch's setup until its own handle is open. On Linux each directory a watch attaches (the watched
 // one, and each one under it for a recursive watch) resolves through a root opened for that
 // directory. A directory moved between two of those attaches is reported, not missed: the watched
@@ -83,7 +83,11 @@ func New(dir string, opts ...Option) (*FS, error) {
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: dir, Err: err}
 	}
-	root, err := os.OpenRoot(abs)
+	open := os.OpenRoot // held from here to Close, and not to be deleted meanwhile on Windows
+	if cfg.perOp {
+		open = openRootShared // openroot_windows.go
+	}
+	root, err := open(abs)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +105,7 @@ func (f *FS) useRoot() (*os.Root, func(), error) {
 	if f.root != nil {
 		return f.root, func() {}, nil
 	}
-	r, err := os.OpenRoot(f.absRoot)
+	r, err := openRootShared(f.absRoot)
 	if err != nil {
 		return nil, nil, err
 	}
