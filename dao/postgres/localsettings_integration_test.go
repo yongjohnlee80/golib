@@ -417,26 +417,51 @@ func TestLocalSettings_Live9_HooksSeeEveryStatementInOrder(t *testing.T) {
 // lsTxValues opens a transaction on a connection with pgvector's library loaded
 // (so iterative_scan and ef_search have their defaults) and sets the
 // transaction's own plan_cache_mode and ef_search, as an earlier statement
-// would.
+// would. It takes note of iterative_scan's default, which is the library's to
+// choose (off before pgvector 1.0, strict_order since).
 func lsTxValues(t *testing.T) (*lsSchema, *dao.Transaction) {
 	t.Helper()
 	conn, s := lsSetup(t)
 	if _, err := conn.ExecContext(context.Background(), `LOAD 'vector'`); err != nil {
 		t.Fatalf("LOAD 'vector': %v", err)
 	}
+	lsIterDefault = iterDefault(t, conn)
 	tx := begin(t)
 	raw(t, s, tx, "SET LOCAL plan_cache_mode = force_generic_plan")
 	raw(t, s, tx, "SET LOCAL hnsw.ef_search = 77")
 	return s, tx
 }
 
+// lsIterDefault is iterative_scan's default on the server lsTxValues last opened.
+var lsIterDefault string
+
+func iterDefault(t *testing.T, conn *pgxConn) string {
+	t.Helper()
+	rows, err := conn.QueryContext(context.Background(), `SELECT boot_val FROM pg_settings WHERE name = 'hnsw.iterative_scan'`)
+	if err != nil {
+		t.Fatalf("iterative_scan's default: %v", err)
+	}
+	defer rows.Close()
+	var v string
+	if !rows.Next() {
+		t.Fatalf("iterative_scan's default: no such setting (%v)", rows.Err())
+	}
+	if err := rows.Scan(&v); err != nil {
+		t.Fatalf("iterative_scan's default: %v", err)
+	}
+	if v == "relaxed_order" {
+		t.Fatal("iterative_scan's default is the option's own value: the cells can't tell them apart")
+	}
+	return v
+}
+
 var lsOption = dao.WithLocalSettings(HNSWIterativeScan("relaxed_order"), PlanCacheMode("force_custom_plan"), HNSWEfSearch(400))
 
 func wantTxValues(t *testing.T, got *lsRow) {
 	t.Helper()
-	if got.Iter != "off" || got.Plan != "force_generic_plan" || got.Ef != "77" {
-		t.Fatalf("after the statement: iterative_scan %q, plan_cache_mode %q, ef_search %q; want off, force_generic_plan, 77 (the transaction's own)",
-			got.Iter, got.Plan, got.Ef)
+	if got.Iter != lsIterDefault || got.Plan != "force_generic_plan" || got.Ef != "77" {
+		t.Fatalf("after the statement: iterative_scan %q, plan_cache_mode %q, ef_search %q; want %s (the default), force_generic_plan, 77 (the transaction's own)",
+			got.Iter, got.Plan, got.Ef, lsIterDefault)
 	}
 }
 
