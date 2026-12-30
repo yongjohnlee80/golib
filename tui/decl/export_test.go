@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/yongjohnlee80/golib/decl"
 	"github.com/yongjohnlee80/golib/parse/qml"
 	"github.com/yongjohnlee80/golib/tui"
 )
@@ -40,4 +41,10 @@ func HostKeysOfValueForTest(v any) (func(tui.KeyEvent) bool, error) {
 		return nil, err
 	}
 	return hostKeysOf(sv)
+}
+
+// InvokeNode runs a method on a node by its number, for one a delegate built, whose id is no name of
+// the document's. On the UI loop.
+func (p *Program) InvokeNode(n decl.NodeID, method string) error {
+	return p.adapter.Invoke(n, method, nil)
 }
