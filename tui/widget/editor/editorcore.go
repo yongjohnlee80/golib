@@ -64,6 +64,7 @@ type EditorSideScroller interface {
 type EditorCore struct {
 	*bufferState                          // the shown buffer's, data only (buffer.go)
 	placed         map[*bufferState]bool  // the buffers holding a place of this editor's (SetBuffer, Detach)
+	given          bool                   // it was made with a buffer given to it (CoreBuffer)
 	buf            txt.Buffer             // the cursor over the shown buffer's text
 	dot            dotRecorder            // the change . repeats, and the one being recorded
 	opRegOne       bool                   // the operator's motion is one whose delete Vim keeps in register 1 (regOneMotion)
@@ -223,11 +224,17 @@ func CoreHighlighter(h highlight.Highlighter) CoreOption {
 func CoreSyntaxStyles(st SyntaxStyles) CoreOption { return func(c *EditorCore) { c.hl.syntax = st } }
 
 // CoreInitialText seeds the buffer: the cursor at the document start, the initial editing mode,
-// an empty undo history.
+// an empty undo history. After CoreBuffer it is that buffer's text that it replaces, for every editor
+// that shows it: a new document, as SetValue's, and one change (Buffer.Changes).
 func CoreInitialText(s string) CoreOption {
 	return func(c *EditorCore) {
+		c.hist.reset()
 		c.buf.SetValue(s)
 		c.followEdits() // its reset now, or the first edit would take it for a later one
+		if c.given {    // no one has read the text of a buffer the editor made itself just now
+			c.rev = c.newRevision() // unmodified, as SetValue leaves it
+			c.savedRev = c.rev
+		}
 		c.buf.Ln, c.buf.Col = 0, 0
 	}
 }

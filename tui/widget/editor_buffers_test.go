@@ -50,6 +50,76 @@ func TestABufferKeepsItsStateAcrossASwitch(t *testing.T) {
 	}
 }
 
+// Changes only grows: by one at every edit, undo, redo and SetValue, whichever editor makes it, and a
+// listener hears the change with the count raised. A read, a move, a save or another buffer shown is
+// none, nor is the text a buffer is made with. An edit and its undo give the revision back, not the
+// count.
+func TestChangesCountsEveryChangeAndNeverGoesBack(t *testing.T) {
+	b := editor.NewBuffer(editor.BufferText("one"))
+	if n := b.Changes(); n != 0 {
+		t.Fatalf("a buffer made with a text counts %d changes", n)
+	}
+	var heard []uint64
+	c := editor.NewEditorCore(editor.CoreBuffer(b), editor.CoreOnChange(func() { heard = append(heard, b.Changes()) }))
+	other := editor.NewEditorCore(editor.CoreBuffer(b))
+	want := b.Changes()
+	step := func(what string, by uint64, do func()) {
+		t.Helper()
+		do()
+		if want += by; b.Changes() != want {
+			t.Fatalf("after %s: %d changes, want %d", what, b.Changes(), want)
+		}
+	}
+	rev := b.Revision()
+	step("an edit", 1, func() { _, _ = c.Insert(pos(0, 3), "!") })
+	step("an undo", 1, func() { undo(c) })
+	if b.Revision() != rev || b.Modified() {
+		t.Fatalf("an edit undone: revision %d, want %d again; modified %v", b.Revision(), rev, b.Modified())
+	}
+	step("a redo", 1, func() { c.Redo() })
+	step("an undo with nothing left, after the last", 1, func() { undo(c); undo(c) })
+	step("an edit by the other editor", 1, func() { _, _ = other.Insert(pos(0, 0), "x") })
+	step("a read, a move and a save", 0, func() { _ = c.TextIn(rng(0, 0, 0, 2)); c.SetCursor(pos(0, 1)); c.MarkSaved() })
+	step("another buffer shown and edited", 0, func() {
+		c.SetBuffer(editor.NewBuffer())
+		_, _ = c.Insert(pos(0, 0), "elsewhere")
+		c.SetBuffer(b)
+	})
+	step("SetValue", 1, func() { c.SetValue("two") })
+	step("SetValue with the same text", 1, func() { c.SetValue("two") })
+	for i := 1; i < len(heard); i++ {
+		if heard[i] < heard[i-1] {
+			t.Fatalf("a listener heard the counts %v: one is less than the one before it", heard)
+		}
+	}
+	if len(heard) == 0 || heard[0] != 1 {
+		t.Errorf("a listener heard the counts %v, want the first edit's to be 1", heard)
+	}
+}
+
+// CoreInitialText after CoreBuffer replaces a text that others may have read: it is one change, another
+// editor showing the buffer has the new text, and what was typed before is not there to undo into it.
+func TestAnInitialTextInASharedBufferIsAChange(t *testing.T) {
+	b := editor.NewBuffer(editor.BufferText("one"))
+	first := editor.NewEditorCore(editor.CoreBuffer(b))
+	_, _ = first.Insert(pos(0, 3), "!")
+	count, rev := b.Changes(), b.Revision()
+	editor.NewEditorCore(editor.CoreBuffer(b), editor.CoreInitialText("replacement"))
+	if b.Value() != "replacement" || first.Value() != "replacement" {
+		t.Fatalf("the buffer holds %q, and the editor on it shows %q", b.Value(), first.Value())
+	}
+	if b.Changes() != count+1 || b.Revision() == rev || b.Modified() {
+		t.Errorf("%d changes, want %d; revision %d, before it %d; modified %v", b.Changes(), count+1, b.Revision(), rev, b.Modified())
+	}
+	undo(first)
+	if b.Value() != "replacement" {
+		t.Errorf("an undo in the other editor leaves %q", b.Value())
+	}
+	if own := editor.NewEditorCore(editor.CoreInitialText("mine")); own.Modified() || own.Value() != "mine" || own.Buffer().Changes() != 0 || own.Revision() != 0 {
+		t.Errorf("an editor's own: %q, %d changes at revision %d, modified %v; want no change", own.Value(), own.Buffer().Changes(), own.Revision(), own.Modified())
+	}
+}
+
 // Showing a buffer is not an edit: no onChange, so a host never marks a buffer dirty by showing it.
 func TestSetBufferIsNotAnEdit(t *testing.T) {
 	changes := 0

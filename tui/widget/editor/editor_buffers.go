@@ -21,6 +21,7 @@ func CoreBuffer(b *Buffer) CoreOption {
 	return func(c *EditorCore) {
 		if b != nil {
 			c.show(b.s, false)
+			c.given = true
 		}
 	}
 }
