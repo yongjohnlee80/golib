@@ -63,8 +63,14 @@ prevent it.
 
 `dev:inode:size:mtime-ns:ctime-ns` of the entry's `lstat` — O(1), no content hash. An atomic replace
 changes the inode; an in-place edit moves mtime and ctime, and ctime cannot be set by user tools.
-Limits: the filesystem's timestamp granularity, inode reuse after delete + create, and a foreign write
-racing the lstat. Hash content yourself when you need content identity.
+Limits: the filesystem's timestamp granularity, and inode reuse after delete + create. Hash content
+yourself when you need content identity.
+
+The version a write returns is of what that write left: it reads the entry back once and compares the
+content. When another program has written the file by then, the version returned matches no entry, so
+the next `WriteFileIf` with it is a conflict and overwrites nothing. The same goes for an entry that
+could not be read back. One exception: a file this process may not read (a write-only mode) is judged
+by its identity, size and modification time, or no save of it could be followed by another.
 
 ## Watching (Linux)
 

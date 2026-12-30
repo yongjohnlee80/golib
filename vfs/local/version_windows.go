@@ -20,3 +20,10 @@ func versionOf(fi os.FileInfo) vfs.Version {
 	}
 	return vfs.Version(fmt.Sprintf("l0:%x:%x", fi.Size(), fi.ModTime().UnixNano()))
 }
+
+// sameFile is whether a and b are one file: its volume and index, when both are known.
+func sameFile(a, b os.FileInfo) bool {
+	x, ok := a.(winInfo)
+	y, ok2 := b.(winInfo)
+	return ok && ok2 && x.ok && y.ok && x.volume == y.volume && x.index == y.index
+}

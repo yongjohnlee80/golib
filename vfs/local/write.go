@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"hash/maphash"
 	"io"
 	"io/fs"
 	"os"
@@ -16,9 +18,9 @@ import (
 )
 
 // testHook, when set by this package's tests, is called at "precommit" and "postcommit" (a write),
-// "prerename" (a rename, its check made, before it pins its parents) and "preremove" (a conditional
-// removal, its check made, before the removal); a non-nil return is treated as a failure at that
-// point. Production code never sets it.
+// "readback" (a write, as it opens what it left), "prerename" (a rename, its check made, before it pins
+// its parents) and "preremove" (a conditional removal, its check made, before the removal); a non-nil
+// return is treated as a failure at that point. Production code never sets it.
 var testHook func(point string) error
 
 func hook(point string) error {
@@ -122,7 +124,8 @@ func (f *FS) write(ctx context.Context, name string, r io.Reader, c cond, opts [
 			_ = p.unlink(tmp)
 		}
 	}()
-	if err := fill(ctx, t, r, perm); err != nil {
+	w, err := fill(ctx, t, r, perm)
+	if err != nil {
 		return vfs.FileInfo{}, &fs.PathError{Op: "write", Path: name, Err: err}
 	}
 	if err := hook("precommit"); err != nil {
@@ -140,22 +143,94 @@ func (f *FS) write(ctx context.Context, name string, r io.Reader, c cond, opts [
 	}
 	committed = true
 
-	return f.afterCommit(root, name, p)
+	if err := f.afterCommit(name, p); err != nil {
+		return vfs.FileInfo{}, err
+	}
+	out, err := f.readback(root, name, w)
+	if err != nil {
+		return vfs.FileInfo{}, &vfs.CommitError{Path: name, Err: err}
+	}
+	return out, nil
 }
 
+// written is what a write put in its temporary file: the file's own stat, before the commit, and its
+// content's sum.
+type written struct {
+	fi  os.FileInfo
+	sum uint64
+}
+
+var sumSeed = maphash.MakeSeed()
+
 // fill copies r into t, fixes the mode (the umask applies at create), syncs and closes t.
-func fill(ctx context.Context, t *os.File, r io.Reader, perm fs.FileMode) error {
-	_, err := io.Copy(t, ctxReader{ctx, r})
+func fill(ctx context.Context, t *os.File, r io.Reader, perm fs.FileMode) (written, error) {
+	var w written
+	var sum maphash.Hash
+	sum.SetSeed(sumSeed)
+	_, err := io.Copy(io.MultiWriter(t, &sum), ctxReader{ctx, r})
 	if err == nil {
 		err = t.Chmod(perm)
 	}
 	if err == nil {
 		err = t.Sync()
 	}
+	if err == nil {
+		w.sum = sum.Sum64()
+		w.fi, err = fileStat(t)
+	}
 	if cerr := t.Close(); err == nil {
 		err = cerr
 	}
-	return err
+	return w, err
+}
+
+// foreign begins the version a write answers when the entry is no longer what it wrote. versionOf
+// makes none like it, so it matches no entry.
+const foreign = "other:"
+
+// readback is what a write left at name. Another process may have written there between the commit
+// and this look: the entry is then its, and its version answered as this write's would have the
+// caller's next conditional write overwrite it without a conflict. No stat tells the two apart, since
+// the commit moves the ctime itself and a writer may keep the size and set the time back. So the
+// content decides, read from the entry that was found; one that is not this write's is answered as the
+// file this write committed, under a version that matches nothing.
+func (f *FS) readback(root *os.Root, name string, w written) (vfs.FileInfo, error) {
+	fi, err := f.lstat(root, name)
+	if err != nil {
+		return vfs.FileInfo{}, err
+	}
+	if fi.Mode().IsRegular() && fi.Size() == w.fi.Size() && f.holds(root, name, fi, w) {
+		return info(name, fi), nil // a write since this look has moved the entry on from fi's version
+	}
+	out := info(name, w.fi)
+	out.Version = foreign + out.Version
+	return out, nil
+}
+
+// holds reports whether the file at name, found as fi, reads whole as what w wrote. A file this
+// process may not read (its mode gives its owner no read) is taken as w's when it is the same file
+// with the same time: refused, no save of it could ever be followed by another. Any other failure to
+// open it says nothing of the content, and the file is not taken as w's.
+func (f *FS) holds(root *os.Root, name string, fi os.FileInfo, w written) bool {
+	var file *os.File
+	err := hook("readback")
+	if err == nil {
+		file, err = root.OpenFile(name, readFlags, 0)
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return sameFile(w.fi, fi) && fi.ModTime().Equal(w.fi.ModTime())
+	}
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	if st, err := fileStat(file); err != nil || !st.Mode().IsRegular() || versionOf(st) != versionOf(fi) {
+		return false // not the entry that was found
+	}
+	var got maphash.Hash
+	got.SetSeed(sumSeed)
+	_, err = io.Copy(&got, io.LimitReader(file, fi.Size()+1)) // one that grows is not read on and on
+	return err == nil && got.Sum64() == w.sum
 }
 
 // commitFailed maps a failed commit rename. Only a no-replace commit gives EEXIST and the flag errnos
@@ -179,20 +254,16 @@ func (f *FS) commitFailed(root *os.Root, op, name string, err error, noReplace b
 }
 
 // afterCommit runs the steps after the commit point; every failure is a *vfs.CommitError.
-func (f *FS) afterCommit(root *os.Root, name string, parents ...*parent) (vfs.FileInfo, error) {
+func (f *FS) afterCommit(name string, parents ...*parent) error {
 	if err := hook("postcommit"); err != nil {
-		return vfs.FileInfo{}, &vfs.CommitError{Path: name, Err: err}
+		return &vfs.CommitError{Path: name, Err: err}
 	}
 	for _, p := range parents {
 		if err := p.sync(); err != nil {
-			return vfs.FileInfo{}, &vfs.CommitError{Path: name, Err: err}
+			return &vfs.CommitError{Path: name, Err: err}
 		}
 	}
-	fi, err := f.lstat(root, name)
-	if err != nil {
-		return vfs.FileInfo{}, &vfs.CommitError{Path: name, Err: err}
-	}
-	return info(name, fi), nil
+	return nil
 }
 
 // Rename moves from to to — a file, symlink or directory — with one rename on the two pinned parent
@@ -261,8 +332,13 @@ func (f *FS) rename(ctx context.Context, from, to string, noReplace bool) error 
 	if dst != src {
 		parents = append(parents, dst)
 	}
-	_, err = f.afterCommit(root, to, parents...)
-	return err
+	if err := f.afterCommit(to, parents...); err != nil {
+		return err
+	}
+	if _, err := f.lstat(root, to); err != nil {
+		return &vfs.CommitError{Path: to, Err: err}
+	}
+	return nil
 }
 
 // ctxReader aborts a copy once ctx ends.
