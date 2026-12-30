@@ -68,7 +68,9 @@ yourself when you need content identity.
 
 The version a write returns is of what that write left: it reads the entry back once and compares the
 content. When another program has written the file by then, the version returned matches no entry, so
-the next `WriteFileIf` with it is a conflict and overwrites nothing.
+the next `WriteFileIf` with it is a conflict and overwrites nothing. The same goes for an entry that
+could not be read back. One exception: a file this process may not read (a write-only mode) is judged
+by its identity, size and modification time, or no save of it could be followed by another.
 
 ## Watching (Linux)
 

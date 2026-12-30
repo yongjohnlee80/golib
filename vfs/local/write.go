@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"hash/maphash"
 	"io"
 	"io/fs"
@@ -17,9 +18,9 @@ import (
 )
 
 // testHook, when set by this package's tests, is called at "precommit" and "postcommit" (a write),
-// "prerename" (a rename, its check made, before it pins its parents) and "preremove" (a conditional
-// removal, its check made, before the removal); a non-nil return is treated as a failure at that
-// point. Production code never sets it.
+// "readback" (a write, as it opens what it left), "prerename" (a rename, its check made, before it pins
+// its parents) and "preremove" (a conditional removal, its check made, before the removal); a non-nil
+// return is treated as a failure at that point. Production code never sets it.
 var testHook func(point string) error
 
 func hook(point string) error {
@@ -206,13 +207,21 @@ func (f *FS) readback(root *os.Root, name string, w written) (vfs.FileInfo, erro
 	return out, nil
 }
 
-// holds reports whether the file at name, found as fi, reads whole as what w wrote. A file that
-// can't be opened (its mode gives its owner no read) is taken as w's when it is the same file with
-// the same time: refused, no save of it could ever be followed by another.
+// holds reports whether the file at name, found as fi, reads whole as what w wrote. A file this
+// process may not read (its mode gives its owner no read) is taken as w's when it is the same file
+// with the same time: refused, no save of it could ever be followed by another. Any other failure to
+// open it says nothing of the content, and the file is not taken as w's.
 func (f *FS) holds(root *os.Root, name string, fi os.FileInfo, w written) bool {
-	file, err := root.OpenFile(name, readFlags, 0)
-	if err != nil {
+	var file *os.File
+	err := hook("readback")
+	if err == nil {
+		file, err = root.OpenFile(name, readFlags, 0)
+	}
+	if errors.Is(err, fs.ErrPermission) {
 		return sameFile(w.fi, fi) && fi.ModTime().Equal(w.fi.ModTime())
+	}
+	if err != nil {
+		return false
 	}
 	defer file.Close()
 	if st, err := fileStat(file); err != nil || !st.Mode().IsRegular() || versionOf(st) != versionOf(fi) {

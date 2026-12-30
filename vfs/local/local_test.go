@@ -322,6 +322,42 @@ func TestAWritesVersionIsNeverAnothersWrite(t *testing.T) {
 	}
 }
 
+// TestAWriteThatCannotReadBackAnswersNoEntrysVersion: what a write left could not be opened, for a
+// reason that says nothing of whose it is, while another program's edit kept its size and time. The
+// version returned is no entry's, so the edit stays.
+func TestAWriteThatCannotReadBackAnswersNoEntrysVersion(t *testing.T) {
+	f, dir := newLocal(t)
+	p := filepath.Join(dir, "a.md")
+	t.Cleanup(func() { testHook = nil })
+	testHook = func(point string) error {
+		switch point {
+		case "postcommit":
+			st, err := os.Stat(p)
+			if err == nil {
+				err = os.WriteFile(p, []byte("them"), 0o644)
+			}
+			if err == nil {
+				err = os.Chtimes(p, st.ModTime(), st.ModTime())
+			}
+			return err
+		case "readback":
+			testHook = nil
+			return errors.New("too many open files")
+		}
+		return nil
+	}
+	got, err := f.WriteFile(bg, "a.md", strings.NewReader("mine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteFileIf(bg, "a.md", strings.NewReader("next"), got.Version); !errors.Is(err, vfs.ErrConflict) {
+		t.Errorf("the next conditional write: err = %v, want a conflict", err)
+	}
+	if s := readAll(t, f, "a.md"); s != "them" {
+		t.Errorf("the file holds %q, want the other program's edit", s)
+	}
+}
+
 // TestSymlinkEscape asserts the EFFECT: nothing outside the root is read, written or removed through
 // links planted inside it, whatever error identity os.Root reports.
 func TestSymlinkEscape(t *testing.T) {
