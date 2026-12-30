@@ -148,9 +148,12 @@ var _ Overlaid = (*dialogNode)(nil)
 // it while it was open. Its modal lives on the overlay host, not in the node,
 // so forgetting the node alone left it on screen, trapping the keyboard, with
 // no id left to close it by. Closed programmatically: the document removed
-// the question, and nobody answered it.
+// the question, and nobody answered it. No signal is raised: the handlers go
+// with the node, and a tree being torn down refuses one as an error, so a
+// program ended with a dialog open would have failed.
 func releaseDialog(c tui.Component) {
 	if d, ok := c.(*dialogNode); ok && d.modal.IsOpen() {
+		d.closed = func() {}
 		d.modal.Dismiss(core.DismissProgrammatic)
 	}
 }
