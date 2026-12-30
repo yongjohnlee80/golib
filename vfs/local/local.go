@@ -56,10 +56,13 @@ func WithLogger(l logger.Logger) Option { return func(c *config) { c.log = l } }
 
 // RootPerOperation opens the root for each operation and closes it after, instead of holding it from
 // New to Close: nothing holds the directory between operations, so it can be removed or renamed
-// meanwhile (on Windows a directory an open handle holds can be neither). An operation keeps one
-// root for its whole length: a write's from its temporary file to its commit; on Windows and macOS, a
-// watch's setup until its own handle is open. On Linux each directory a watch attaches (the watched
-// one, and each one under it for a recursive watch) resolves through a root opened for that
+// meanwhile (on Windows a directory an open handle holds can be neither). An operation under way on
+// Windows lets the root be deleted too, unless the root can't be reached from its volume's own
+// directory (one that isn't the user's to open, or a junction on the way out of it): then a deletion
+// can be refused until the operation ends. An operation keeps one root for its whole length: a
+// write's from its temporary file to its commit; on Windows and macOS, a watch's setup until its own
+// handle is open. On Linux each directory a watch attaches (the watched one, and each one under it
+// for a recursive watch) resolves through a root opened for that
 // directory. A directory moved between two of those attaches is reported, not missed: the watched
 // directory moving ends the watch, and a subdirectory moving is an event of its parent's watch.
 // Confinement is the same: every name still resolves through an os.Root.
@@ -83,7 +86,11 @@ func New(dir string, opts ...Option) (*FS, error) {
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: dir, Err: err}
 	}
-	root, err := os.OpenRoot(abs)
+	open := os.OpenRoot // held from here to Close, and not to be deleted meanwhile on Windows
+	if cfg.perOp {
+		open = openRootShared // openroot_windows.go
+	}
+	root, err := open(abs)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +108,7 @@ func (f *FS) useRoot() (*os.Root, func(), error) {
 	if f.root != nil {
 		return f.root, func() {}, nil
 	}
-	r, err := os.OpenRoot(f.absRoot)
+	r, err := openRootShared(f.absRoot)
 	if err != nil {
 		return nil, nil, err
 	}

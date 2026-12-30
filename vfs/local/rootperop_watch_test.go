@@ -3,6 +3,7 @@
 package local
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -59,5 +60,52 @@ func TestARootPerOperationWatchsDirectoryGoneEndsIt(t *testing.T) {
 	seen := drainClosed(t, events)
 	if len(seen) == 0 || seen[len(seen)-1] != (vfs.Event{Path: "", Op: vfs.OpOverflow}) {
 		t.Fatalf("last event = %v, want OpOverflow{\"\"}", seen)
+	}
+}
+
+// The driver's root is let go of while a watch under it runs: a program that deletes it with all that is
+// in it is not refused, though the watch looks at the root for each file that goes. The watched directory
+// is the root itself, and one in it. The control is the same deletion with no watch.
+func TestAWatchLetsItsRootBeDeleted(t *testing.T) {
+	const rounds = 30
+	for _, dir := range []string{".", "w"} {
+		t.Run(dir, func(t *testing.T) {
+			refused, control := []error(nil), 0
+			for i := range rounds {
+				full := func(name string) string {
+					at := filepath.Join(t.TempDir(), name)
+					in := filepath.Join(at, dir)
+					if err := os.MkdirAll(in, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					for n := range 8 {
+						if err := os.WriteFile(filepath.Join(in, fmt.Sprintf("%d.md", n)), nil, 0o644); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return at
+				}
+				if err := os.RemoveAll(full("alone")); err != nil {
+					control++
+				}
+				at := full(fmt.Sprintf("root%d", i))
+				f := newPerOp(t, at)
+				events, cancel := startWatch(t, f, dir)
+				gone := make(chan struct{})
+				go func() { // as a consumer does
+					defer close(gone)
+					for range events {
+					}
+				}()
+				if err := os.RemoveAll(at); err != nil {
+					refused = append(refused, err)
+				}
+				cancel()
+				<-gone
+			}
+			if len(refused) > 0 {
+				t.Errorf("of %d deletions %d were refused, and %d with no watch: %v", rounds, len(refused), control, refused[0])
+			}
+		})
 	}
 }
