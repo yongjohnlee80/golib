@@ -224,6 +224,90 @@ func TestCommitPoint(t *testing.T) {
 	}
 }
 
+// TestAWritesVersionIsNeverAnothersWrite: another program writes the file after a write has committed
+// and before it has looked at the entry again. The version the write returns is not the entry's, so a
+// conditional write with it is a conflict, and the other program's content stays. A change of the
+// times alone leaves the content this write's, and the version returned is the entry's.
+func TestAWritesVersionIsNeverAnothersWrite(t *testing.T) {
+	later := time.Now().Add(time.Hour)
+	put := func(p, s string) error {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			return err
+		}
+		return os.Chtimes(p, later, later) // apart from the write's, whatever the filesystem's granularity
+	}
+	for _, c := range []struct {
+		name  string
+		other func(p string) error
+		holds string // the file's content after it
+	}{
+		{"written in place", func(p string) error { return put(p, "theirs, longer") }, "theirs, longer"},
+		{"written in place, as long", func(p string) error { return put(p, "them") }, "them"},
+		{"replaced", func(p string) error {
+			if err := put(p+".new", "them"); err != nil {
+				return err
+			}
+			return os.Rename(p+".new", p)
+		}, "them"},
+		{"replaced, its size and time the write's", func(p string) error {
+			st, err := os.Stat(p)
+			if err != nil {
+				return err
+			}
+			if err := put(p+".new", "them"); err != nil {
+				return err
+			}
+			if err := os.Chtimes(p+".new", st.ModTime(), st.ModTime()); err != nil {
+				return err
+			}
+			return os.Rename(p+".new", p)
+		}, "them"},
+		{"only touched", func(p string) error { return os.Chtimes(p, later, later) }, "mine"},
+	} {
+		for how, write := range map[string]func(f *FS) (vfs.FileInfo, error){
+			"WriteFile":       func(f *FS) (vfs.FileInfo, error) { return f.WriteFile(bg, "a.md", strings.NewReader("mine")) },
+			"CreateExclusive": func(f *FS) (vfs.FileInfo, error) { return f.CreateExclusive(bg, "a.md", strings.NewReader("mine")) },
+		} {
+			t.Run(c.name+"/"+how, func(t *testing.T) {
+				f, dir := newLocal(t)
+				t.Cleanup(func() { testHook = nil })
+				testHook = func(p string) error {
+					if p != "postcommit" {
+						return nil
+					}
+					testHook = nil
+					return c.other(filepath.Join(dir, "a.md"))
+				}
+				got, err := write(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				now, err := f.Stat(bg, "a.md")
+				if err != nil {
+					t.Fatal(err)
+				}
+				mine := c.holds == "mine"
+				if (got.Version == now.Version) != mine {
+					t.Errorf("the write's version is the entry's: %v, and the content is the write's: %v", !mine, mine)
+				}
+				_, err = f.WriteFileIf(bg, "a.md", strings.NewReader("next"), got.Version)
+				if mine {
+					if err != nil {
+						t.Errorf("a write over a file only touched: %v", err)
+					}
+					return
+				}
+				if !errors.Is(err, vfs.ErrConflict) {
+					t.Errorf("the next conditional write: err = %v, want a conflict", err)
+				}
+				if s := readAll(t, f, "a.md"); s != c.holds {
+					t.Errorf("the file holds %q, want the other program's %q", s, c.holds)
+				}
+			})
+		}
+	}
+}
+
 // TestSymlinkEscape asserts the EFFECT: nothing outside the root is read, written or removed through
 // links planted inside it, whatever error identity os.Root reports.
 func TestSymlinkEscape(t *testing.T) {
