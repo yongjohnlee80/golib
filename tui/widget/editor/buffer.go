@@ -159,7 +159,9 @@ func (b *Buffer) Revision() uint64 { return b.s.rev }
 // Changes counts the text's changes: one more at every edit, every undo and redo, and every
 // SetValue, so it never goes back, as Revision does on an undo. A reader told of the text at one
 // count, a language server's document version say, has it still while the count is the same, and a
-// greater count is always the later text. The text a buffer is made with (BufferText) is no change.
+// greater count is always the later text. The text a buffer is made with (BufferText, or
+// CoreInitialText in an editor's own) is no change; CoreInitialText in a buffer given to the editor
+// (CoreBuffer) is one, since others may have read what it replaces.
 func (b *Buffer) Changes() uint64 { return b.s.changeCount }
 
 // SetName names the buffer as the jump list knows it: what an editor showing it records in each

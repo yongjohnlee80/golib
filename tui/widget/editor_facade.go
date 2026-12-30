@@ -1419,7 +1419,8 @@ func CoreSyntaxStyles(a0 SyntaxStyles) CoreOption {
 }
 
 // CoreInitialText seeds the buffer: the cursor at the document start, the initial editing mode,
-// an empty undo history.
+// an empty undo history. After CoreBuffer it is that buffer's text that it replaces, for every editor
+// that shows it: a new document, as SetValue's, and one change (Buffer.Changes).
 //
 // Deprecated: use [editor.CoreInitialText], from github.com/yongjohnlee80/golib/tui/widget/editor.
 func CoreInitialText(a0 string) CoreOption {

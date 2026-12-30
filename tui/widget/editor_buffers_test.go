@@ -97,6 +97,29 @@ func TestChangesCountsEveryChangeAndNeverGoesBack(t *testing.T) {
 	}
 }
 
+// CoreInitialText after CoreBuffer replaces a text that others may have read: it is one change, another
+// editor showing the buffer has the new text, and what was typed before is not there to undo into it.
+func TestAnInitialTextInASharedBufferIsAChange(t *testing.T) {
+	b := editor.NewBuffer(editor.BufferText("one"))
+	first := editor.NewEditorCore(editor.CoreBuffer(b))
+	_, _ = first.Insert(pos(0, 3), "!")
+	count, rev := b.Changes(), b.Revision()
+	editor.NewEditorCore(editor.CoreBuffer(b), editor.CoreInitialText("replacement"))
+	if b.Value() != "replacement" || first.Value() != "replacement" {
+		t.Fatalf("the buffer holds %q, and the editor on it shows %q", b.Value(), first.Value())
+	}
+	if b.Changes() != count+1 || b.Revision() == rev || b.Modified() {
+		t.Errorf("%d changes, want %d; revision %d, before it %d; modified %v", b.Changes(), count+1, b.Revision(), rev, b.Modified())
+	}
+	undo(first)
+	if b.Value() != "replacement" {
+		t.Errorf("an undo in the other editor leaves %q", b.Value())
+	}
+	if own := editor.NewEditorCore(editor.CoreInitialText("mine")); own.Modified() || own.Value() != "mine" || own.Buffer().Changes() != 0 || own.Revision() != 0 {
+		t.Errorf("an editor's own: %q, %d changes at revision %d, modified %v; want no change", own.Value(), own.Buffer().Changes(), own.Revision(), own.Modified())
+	}
+}
+
 // Showing a buffer is not an edit: no onChange, so a host never marks a buffer dirty by showing it.
 func TestSetBufferIsNotAnEdit(t *testing.T) {
 	changes := 0
