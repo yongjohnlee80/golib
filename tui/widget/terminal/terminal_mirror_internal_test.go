@@ -317,3 +317,52 @@ func (p *answeringProc) Write(b []byte) (int, error) {
 func nextStart(p TerminalProcess) func(pty.Cmd) (TerminalProcess, error) {
 	return func(pty.Cmd) (TerminalProcess, error) { return p, nil }
 }
+
+// TestAMirrorOfOneOrTwoRows: there a snapshot leaves out that the last row went on in one
+// that is gone, so lines may be broken otherwise after a change of size. Without one
+// since the snapshot, what is shown is the keeper's screen all the same.
+func TestAMirrorOfOneOrTwoRows(t *testing.T) {
+	for seed := range 20 {
+		r := rand.New(rand.NewPCG(uint64(seed), 2))
+		k := newKeeper(1+r.IntN(2), 3+r.IntN(20))
+		k.show()
+		term, h, _ := mountTerminal(t, k)
+		for i := range 30 {
+			if r.IntN(5) == 0 {
+				h.OnLoop(func() { term.resize(1+r.IntN(2), 3+r.IntN(20)) })
+			}
+			k.write(fmt.Sprintf("%d 日本 e\u0301 wraps %d\r\n", seed, i))
+		}
+		h.OnLoop(func() { term.resize(1+seed%2, 9) })
+		eventually(t, h, "the last size", func() bool {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			rows, cols := k.scr.Size()
+			return rows == 1+seed%2 && cols == 9
+		})
+		k.show()
+		k.write("일이 삼사 the end")
+		eventually(t, h, "the keeper's screen", func() bool {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			return len(k.frames) == 0 && shown(term.scr) == shown(k.scr)
+		})
+	}
+}
+
+// shown is what can be seen of a screen: its rows, its scrollback and the cursor.
+func shown(s *vt.Screen) string {
+	var b strings.Builder
+	for i := range s.Scrollback() {
+		fmt.Fprintln(&b, s.Line(i))
+	}
+	rows, cols := s.Size()
+	for i := range rows {
+		for j := range cols {
+			fmt.Fprint(&b, s.Cell(i, j))
+		}
+	}
+	row, col, visible, _ := s.Cursor()
+	fmt.Fprint(&b, row, col, visible)
+	return b.String()
+}
