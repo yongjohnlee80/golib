@@ -48,17 +48,21 @@ func (p *Parser) Begun() []byte {
 	case sSOSPMAPC:
 		b, data = []byte("\x1bX"), nil
 	}
-	b = append(b, data...)
-	switch {
-	case p.c2:
-		b = append(b, 0xC2)
-	case p.Output && len(data) > 0 && data[len(data)-1] == 0xC2:
-		// It was data, and what followed it was dropped; so is this, which says so again.
-		if p.state == sOSC {
-			b = append(b, '\n')
-		} else {
-			b = append(b, 0x7F)
+	// A 0xC2 in an output's string waits for the next byte, which may end the string with it.
+	// One that is data already had a byte after it that is dropped in a string: it gets one again
+	// where it would wait, or be taken with the next for the end.
+	dropped := byte(0x7F)
+	if p.state == sOSC {
+		dropped = '\n'
+	}
+	for i, c := range data {
+		b = append(b, c)
+		if c == 0xC2 && (i+1 == len(data) || data[i+1] == 0x9C) {
+			b = append(b, dropped)
 		}
+	}
+	if p.c2 {
+		b = append(b, 0xC2)
 	}
 	return b
 }
