@@ -168,6 +168,9 @@ type Parser struct {
 	c2 bool
 }
 
+// Ground reports whether the parser is between two sequences and two characters.
+func (p *Parser) Ground() bool { return p.state == sGround }
+
 // Reset returns the parser to ground, dropping any in-flight sequence.
 func (p *Parser) Reset() {
 	p.state = sGround
