@@ -97,8 +97,8 @@ func TestAShellAtItsPromptIsIdleAndAForegroundProgramRunning(t *testing.T) {
 }
 
 // suspendUntilPrompt sends Ctrl+Z until the shell shows its prompt again, the foreground job
-// stopped. As with Ctrl+C (interruptUntilIdle), one sent before the shell has handed its child the
-// terminal reaches only the shell, which ignores it, so it is sent again.
+// stopped. The program runs already (its caller waited for its word). Sent again as Ctrl+C is
+// (interruptUntilIdle), for a shell that has not yet handed it the terminal.
 func suspendUntilPrompt(t *testing.T, h *widgettest.Harness, term *Terminal) {
 	t.Helper()
 	deadline := time.Now().Add(activityWait)
@@ -167,7 +167,11 @@ func TestAJobInTheBackgroundIsRunning(t *testing.T) {
 func TestAStoppedJobIsRunning(t *testing.T) {
 	t.Parallel()
 	h, term := shellOn(t)
-	send(t, h, term, "sleep 30\n")
+	// The Ctrl+Z waits for the program's own word that it runs. dash starts a command with vfork, frozen in
+	// the kernel until the child has become the program; a Ctrl+Z in between stops the child before that, and
+	// the shell never comes back, whatever is typed. In any terminal, but only that close to the start.
+	send(t, h, term, "sh -c 'echo r\"un\"s; exec sleep 30'\n") // the line as typed does not hold what it prints
+	waitScreen(t, h, term, "the program running", func(s string) bool { return strings.Contains(s, "runs") })
 	waitActivity(t, h, term, "sleep in the foreground", TerminalRunning)
 	suspendUntilPrompt(t, h, term)
 	waitActivity(t, h, term, "the sleep stopped, the shell at its prompt", TerminalRunning)

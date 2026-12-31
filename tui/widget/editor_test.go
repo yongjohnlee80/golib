@@ -797,6 +797,7 @@ func TestEditorYank_UnsupportedBackendReportsUndelivered(t *testing.T) {
 	sh := newShell(ed)
 	tb := tui.NewTestBackend(40, 6)
 	h := startAppOpts(t, sh, 40, 6, tui.WithBackend(noClipboard{tb}))
+	h.tb = tb // what the App runs on: the harness's own is replaced
 	inject := func(evs ...tui.Event) {
 		for _, ev := range evs {
 			if err := tb.Inject(ev); err != nil {

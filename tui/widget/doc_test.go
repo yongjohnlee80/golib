@@ -135,11 +135,21 @@ func (h *harness) inject(evs ...tui.Event) {
 	}
 }
 
-// settle waits for flush quiescence: no new Flush arrives across a
-// double program-lane round-trip plus a small grace window. Use it before
-// taking flush-count baselines.
+// settle waits for all that was injected to be dispatched (a fence behind it), and then for flush
+// quiescence: no new Flush arrives across a double program-lane round-trip plus a small grace window. Use
+// it before looking at what input did, and before taking flush-count baselines. Without the fence, a
+// loop slow to take its input looks quiet with the keys still unread.
 func (h *harness) settle() {
 	h.t.Helper()
+	passed, err := h.tb.InjectFenced()
+	if err != nil {
+		h.t.Fatalf("settle: %v", err)
+	}
+	select {
+	case <-passed:
+	case <-time.After(3 * time.Second):
+		h.t.Fatalf("what was injected was not dispatched within 3s")
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		h.sync()

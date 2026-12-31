@@ -346,7 +346,8 @@ func TestTheDropdownFollowsTheChosenCandidate(t *testing.T) {
 	for range 8 {
 		h.inject(tui.KeyEvent{Code: tui.KeyDown})
 	}
-	if !h.eventually(func() bool { return strings.Contains(h.grid(), "│ ci ") }) {
+	h.settle()
+	if !strings.Contains(h.grid(), "│ ci ") {
 		t.Fatalf("eight Downs from ca did not choose ci:\n%s", h.grid())
 	}
 	h.wantContains("ci — help ci") // the view followed
