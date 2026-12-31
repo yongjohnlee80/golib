@@ -26,6 +26,10 @@ The vocabulary a shell, vim, less, htop, git and tmux need, measured against xte
 again at the new width, and the cursor keeps its place in the text. The alternate screen is cut or
 padded, as xterm's is.
 
+`Snapshot` is the screen as the bytes that draw it on a new `Screen` of the same size, its scrollback,
+cursor, modes and title included, so that a host can show a running program to somebody who comes
+later, and let its output go on there. It can be taken after any byte.
+
 ## Example
 
 ```go
