@@ -40,6 +40,13 @@ func TestVimVisualRepeat(t *testing.T) {
 		{what: "v r then .", text: "abcd", seq: "vlr-ll.", want: "----"},
 		{what: "V > then .", text: "a\nb", seq: "V>j.", want: "    a\n    b"},
 		{what: "v across lines, then .: the lines, and the last line's end column (Vim's visual-repeat)", text: "ab\ncd\nef\ngh", col: 1, seq: "vjdj.", want: "a\n"},
+		{what: "v d across lines, then . on the last line at $ (Neovim)", text: "abcd\nefgh\n0123456789", seq: "vjldG$.", want: "gh\n0"},
+		{what: "v d across lines, then . on the last line at 5l (Neovim)", text: "abcd\nefgh\n0123456789", seq: "vjldG5l.", want: "gh\n06789"},
+		{what: "v d across lines, then . on the last line at l (Neovim)", text: "abcd\nefgh\n0123456789", seq: "vjldGl.", want: "gh\n023456789"},
+		{what: "v d across lines, then . on the last line at 0 (Neovim)", text: "abcd\nefgh\n0123456789", seq: "vjldG0.", want: "gh\n23456789"},
+		{what: "v r across lines, then . on the last line (Neovim)", text: "abcd\nefgh\n0123456789", seq: "vjlrxG5l.", want: "xxxx\nxxgh\n0xxxxx6789"},
+		{what: "v c across lines, then . on the last line (Neovim)", text: "abcd\nefgh\n0123456789", seq: "vjlcZ<esc>G5l.", want: "Zgh\n0Z6789"},
+		{what: "v d to an empty line, then . on the last line (Neovim)", text: "abcd\n\n0123456789", seq: "vjdG5l.", want: "6789"},
 	})
 }
 

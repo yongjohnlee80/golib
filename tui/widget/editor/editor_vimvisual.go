@@ -144,7 +144,8 @@ func (c *EditorCore) blockApply(op Action, v vblock, count int, char string) {
 }
 
 // visualReplay is . over a Visual operation: the same operator over a region of the same size from
-// the cursor, cut to the text.
+// the cursor, cut to the text. On the last line, a region of more lines ends on the cursor's own, and may
+// end before the cursor: it is then from that end to the cursor, both in it, as Vim has it.
 func (c *EditorCore) visualReplay(v visualRedo) {
 	b := &c.buf
 	last := min(b.Ln+v.nLine-1, len(b.Lines)-1)
@@ -161,6 +162,10 @@ func (c *EditorCore) visualReplay(v visualRedo) {
 		r.hiEx = txt.Pos{Ln: b.Ln, Col: min(b.Col+v.cols, len(b.LineClusters(b.Ln)))}
 	default:
 		r.hiEx = txt.Pos{Ln: last, Col: min(v.cols, len(b.LineClusters(last)))}
+		if last == b.Ln && r.hiEx.Col <= b.Col {
+			r.lo.Col = max(r.hiEx.Col-1, 0)
+			r.hiEx.Col = min(b.Col+1, len(b.LineClusters(last)))
+		}
 	}
 	if !r.lines && r.hiEx == r.lo {
 		return
