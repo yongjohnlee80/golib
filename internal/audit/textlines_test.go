@@ -34,7 +34,7 @@ const (
 // textLinesWriters are the functions in textLinesHome that may write the lines: the primitives,
 // each of which hands undo its change before it makes it.
 var textLinesWriters = map[string]bool{
-	"SpliceLine": true, "InsertLines": true, "RemoveLines": true, "ReplaceLines": true, "SetValue": true,
+	"SpliceLine": true, "JoinLines": true, "InsertLines": true, "RemoveLines": true, "ReplaceLines": true, "SetValue": true,
 	"DeleteRegion": true, "InsertText": true, // a region's delete and a typed text's insert
 }
 
@@ -119,7 +119,7 @@ func TestOnlyTheLinePrimitivesWriteTheLines(t *testing.T) {
 	}
 	for _, f := range files {
 		for _, w := range writes[f] {
-			t.Errorf("%s writes .%s directly: use the line primitives in %s (SpliceLine, PutLine, InsertLines, "+
+			t.Errorf("%s writes .%s directly: use the line primitives in %s (SpliceLine, PutLine, JoinLines, InsertLines, "+
 				"RemoveLines, ReplaceLines, SetValue, DeleteRegion, InsertText), which touch and log the "+
 				"change and hand undo what takes it back", w.at, textLinesField, textLinesHome)
 		}

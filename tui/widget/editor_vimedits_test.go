@@ -113,6 +113,7 @@ func TestVimReplaceChar(t *testing.T) {
 // J joins with one blank (none after a blank, before ')' or with an empty line), gJ as is.
 func TestVimJoin(t *testing.T) {
 	runEdits(t, []editCase{
+		{what: "J with a count over an empty line: one blank", text: "a\n\n  b\nc", seq: "4J", want: "a b c"},
 		{what: "J", text: "a\n  b", seq: "J", want: "a b", cursor: true, wantCol: 1},
 		{what: "J after a trailing blank", text: "a \nb", seq: "J", want: "a b"},
 		{what: "J before )", text: "f(\n)", seq: "J", want: "f()"},

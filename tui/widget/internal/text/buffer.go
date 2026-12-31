@@ -426,6 +426,58 @@ func (b *Buffer) Selection() (lo, hi Pos, ok bool) {
 	return lo, hi, true
 }
 
+// Join is how a line joins the one before it: Cut bytes of its start go, and Sep, no line break in it,
+// comes between.
+type Join struct {
+	Cut int
+	Sep string
+}
+
+// JoinLines makes line ln and the len(joins) after it one, and is the column where the last of them came
+// in. Each join tells its own changes, the Sep put in and then the break and the Cut taken out, so what
+// moves with the text moves with each; undo keeps the lines once, as they were, and none half joined.
+func (b *Buffer) JoinLines(ln int, joins []Join) (col int) {
+	if len(joins) == 0 {
+		return 0
+	}
+	old := b.Lines[ln : ln+len(joins)+1]
+	if r := recorder(b.Doc); r != nil {
+		r.Record(UndoOp{Lo: ln, N: 1, Old: slices.Clone(old)})
+	}
+	line := &strings.Builder{}
+	cols, last := 0, "" // the line's clusters so far, and the last of them, which what comes next may add to
+	add := func(s string) {
+		line.WriteString(s)
+		if cs := Clusters(last + s); len(cs) > 0 {
+			if cols += len(cs); last != "" {
+				cols--
+			}
+			last = cs[len(cs)-1]
+		}
+	}
+	add(old[0])
+	changes := make([]Change, 0, 2*len(joins))
+	for i, j := range joins {
+		at, next := Place{ln, line.Len()}, old[i+1]
+		col = cols
+		if j.Sep != "" {
+			add(j.Sep)
+			changes = append(changes, Change{From: at, To: at, End: Place{ln, line.Len()}})
+			at.Byte = line.Len()
+		}
+		// the joined line's marks come onto its text's new place (Vim's do_join)
+		b.Log.Move(ln+1+i, len(Clusters(next[:j.Cut])), ln, cols, true)
+		changes = append(changes, Change{From: at, To: Place{ln + 1, j.Cut}, End: at})
+		add(next[j.Cut:])
+	}
+	b.Log.splice(ln+1, len(joins), 0) // after the moves, by the lines' numbers before it
+	touchFrom(&b.ChangedFrom, ln)
+	b.Lines = slices.Replace(b.Lines, ln, ln+len(joins)+1, line.String())
+	b.Ln, b.Col, b.Anchor = ln, col, nil
+	tell(b.Doc, changes...)
+	return col
+}
+
 // DeleteRegion removes [lo, hi) and moves the cursor to lo.
 func (b *Buffer) DeleteRegion(lo, hi Pos) {
 	first := b.LineClusters(lo.Ln)[:lo.Col]

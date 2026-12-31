@@ -198,3 +198,33 @@ func TestAnEditInAChangeCallbackDuringUndoIsItsOwnStep(t *testing.T) {
 		t.Fatalf("an undo after the listener's insert: %q, want abc (the insert taken back)", got)
 	}
 }
+
+// TestALongJoinKeepsItsLinesOnce: thousands of lines joined are one group that keeps those lines once, not
+// the line as it grew by each, and its undo and redo give the texts back.
+func TestALongJoinKeepsItsLinesOnce(t *testing.T) {
+	const n = 5000
+	text := strings.TrimSuffix(strings.Repeat("  "+strings.Repeat("x", 78)+"\n", n), "\n")
+	for _, keys := range []string{"5000J", "5000gJ"} {
+		c := NewEditorCore(CoreModal(true), CoreInitialText(text))
+		feedKeys(c, keys)
+		joined := c.Value()
+		if strings.Contains(joined, "\n") || len(c.hist.undo) != 1 {
+			t.Fatalf("%s left %d lines and %d groups", keys, len(c.buf.Lines), len(c.hist.undo))
+		}
+		kept := 0
+		for _, op := range c.hist.undo[0].ops {
+			for _, l := range op.Old {
+				kept += len(l)
+			}
+		}
+		if kept > len(text) {
+			t.Errorf("%s keeps %d bytes of old lines for a text of %d", keys, kept, len(text))
+		}
+		if c.doUndo(); c.Value() != text {
+			t.Errorf("%s, undone, is not the text it was", keys)
+		}
+		if c.doRedo(); c.Value() != joined {
+			t.Errorf("%s, redone, is not the joined text", keys)
+		}
+	}
+}

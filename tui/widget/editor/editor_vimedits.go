@@ -47,28 +47,23 @@ func (c *EditorCore) joinLines(count int, raw bool) {
 		return
 	}
 	c.beginGroup()
-	ln, at := b.Ln, 0
-	b.Anchor = nil
-	for range n {
-		cur, next := b.Lines[ln], b.Lines[ln+1]
-		cut := 0
-		sep := ""
+	joins := make([]txt.Join, n)
+	end := b.Lines[b.Ln] // what the line so far ends with: its last part that is not empty
+	for i := range joins {
+		next := b.Lines[b.Ln+1+i]
 		if !raw {
 			trimmed := strings.TrimLeft(next, " \t")
-			cut = len(txt.Clusters(next)) - len(txt.Clusters(trimmed))
+			joins[i].Cut = len(next) - len(trimmed)
 			next = trimmed
-			if cur != "" && !strings.HasSuffix(cur, " ") && !strings.HasSuffix(cur, "\t") && next != "" && !strings.HasPrefix(next, ")") {
-				sep = " "
+			if end != "" && !strings.HasSuffix(end, " ") && !strings.HasSuffix(end, "\t") && next != "" && !strings.HasPrefix(next, ")") {
+				joins[i].Sep = " "
 			}
 		}
-		at = len(txt.Clusters(cur))
-		if sep != "" { // first, so that the joined line's marks come onto its text (Vim's do_join)
-			b.SpliceLine(ln, len(cur), len(cur), sep)
+		if next != "" {
+			end = next
 		}
-		b.DeleteRegion(txt.Pos{Ln: ln, Col: len(txt.Clusters(cur + sep))}, txt.Pos{Ln: ln + 1, Col: cut})
 	}
-	b.Ln, b.Col = ln, at
-	b.Anchor = nil
+	b.JoinLines(b.Ln, joins)
 	c.clampNormal()
 	c.edited()
 }
