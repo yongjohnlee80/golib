@@ -25,7 +25,7 @@ func (b *Backend) pump(readCh chan<- []byte) {
 	defer close(readCh)
 	tmp := make([]byte, 4096)
 	for {
-		n, err := b.read(tmp)
+		n, err := b.input.Read(tmp)
 		if n > 0 {
 			chunk := make([]byte, n)
 			copy(chunk, tmp[:n])
@@ -45,13 +45,6 @@ func (b *Backend) pump(readCh chan<- []byte) {
 			return
 		}
 	}
-}
-
-func (b *Backend) read(p []byte) (int, error) {
-	if b.inFile == nil {
-		return b.input.Read(p)
-	}
-	return b.readFile(p)
 }
 
 // unblockReader releases a pump blocked in a read so Stop can join it.
