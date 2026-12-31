@@ -206,6 +206,8 @@ func editorSetters() map[string]tuidecl.Setter {
 var (
 	_ editor.ViewChooser                    = (*widget.Editor)(nil)
 	_ editor.LineNumberer                   = (*widget.Editor)(nil)
+	_ editor.MarkShower                     = (*widget.Editor)(nil)
+	_ editor.Placer                         = (*widget.Editor)(nil)
 	_ editor.Ruler                          = (*widget.Editor)(nil)
 	_ editor.Wrapper                        = (*widget.Editor)(nil)
 	_ editor.CursorColorer                  = (*widget.Editor)(nil)
