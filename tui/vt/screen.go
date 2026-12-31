@@ -475,6 +475,10 @@ func (s *Screen) scrollUp(n int) {
 	s.gone = append(s.gone[:0], ls[s.top:s.top+n]...)
 	copy(ls[s.top:], ls[s.top+n:s.bot+1])
 	for i, l := range s.gone {
+		if len(l.cells) != s.cols { // one column wide, a row may hold a wide cluster a change of size put there
+			ls[s.bot-n+1+i] = s.blankLine(s.cur.pen.BG)
+			continue
+		}
 		l.cells[0] = blank(s.cur.pen.BG)
 		for done := 1; done < len(l.cells); done *= 2 {
 			copy(l.cells[done:], l.cells[:done])

@@ -203,3 +203,17 @@ func TestAChangeOfSizeInTheMiddleOfFastOutput(t *testing.T) {
 		t.Errorf("the last line is %d", last)
 	}
 }
+
+// TestARowThatComesBackIsAsWideAsTheScreen, though the one that left was not: a wide
+// cluster that a change of size put on a screen of one column takes two cells there.
+func TestARowThatComesBackIsAsWideAsTheScreen(t *testing.T) {
+	s := New(3, 6)
+	s.Write([]byte("日本語"))
+	s.Resize(3, 1)
+	s.Write([]byte("a\r\nb\r\nc\r\nd\r\ne\r\nf"))
+	for i, l := range s.pri.lines {
+		if len(l.cells) != 1 {
+			t.Errorf("row %d has %d cells", i, len(l.cells))
+		}
+	}
+}
