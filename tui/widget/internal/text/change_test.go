@@ -42,7 +42,7 @@ func TestAChangeSaysWhereItWasMade(t *testing.T) {
 	for step := range 20000 {
 		before := b.Value()
 		rec.changes, told = nil, nil
-		what := rnd.IntN(8)
+		what := rnd.IntN(9)
 		switch what {
 		case 0, 1:
 			p := at()
@@ -72,6 +72,13 @@ func TestAChangeSaysWhereItWasMade(t *testing.T) {
 			ln := rnd.IntN(len(b.Lines))
 			from := rnd.IntN(len(b.Lines[ln]) + 1)
 			b.SpliceLine(ln, from, from+rnd.IntN(len(b.Lines[ln])-from+1), word())
+		case 8:
+			ln := rnd.IntN(len(b.Lines))
+			joins := make([]Join, rnd.IntN(len(b.Lines)-ln))
+			for i := range joins {
+				joins[i] = Join{Cut: rnd.IntN(len(b.Lines[ln+1+i]) + 1), Sep: []string{"", " "}[rnd.IntN(2)]}
+			}
+			b.JoinLines(ln, joins)
 		}
 		after := b.Value()
 		if !slices.Equal(told, rec.changes) || len(told) == 0 && before != after {
@@ -80,7 +87,11 @@ func TestAChangeSaysWhereItWasMade(t *testing.T) {
 		text := before
 		for i, c := range told {
 			from, to := offset(t, text, c.From), offset(t, text, c.To)
-			next := text[:from] + text[to:] // but for the last, a change only takes out (RemoveLines of every line)
+			// but for the last, a change only takes out (RemoveLines of every line), or puts a join's blank in
+			next := text[:from] + text[to:]
+			if from == to {
+				next = text[:from] + " " + text[to:]
+			}
 			if i == len(told)-1 {
 				next = after
 			}
