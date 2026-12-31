@@ -46,8 +46,7 @@ func (e *Editor) SetSignColumn(on bool) {
 		return
 	}
 	e.signs = on
-	e.layout.invalidate()
-	e.body.MarkDirty()
+	e.body.MarkDirty() // the paint lays the text out again for the width it has now
 }
 
 // PlaceRect is the cells place p of the text is drawn in now, in the Editor's own frame: its row's height,

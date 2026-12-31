@@ -125,8 +125,17 @@ func TestTheWindowsSignColumn(t *testing.T) {
 		if !near(now-was, 3*cell) {
 			t.Errorf("numbers %v: the column moved the text by %v, want three cells of %v", numbers, now-was, cell)
 		}
-		if n := len(inColour(h.paint(), "DrawText", markRed)); n != 1 {
-			t.Errorf("numbers %v: %d signs drawn, want one", numbers, n)
+		rc, gutter, want := h.paint(), 0, 1 // the sign, and the two lines' numbers
+		if numbers {
+			want = 3
+		}
+		for _, c := range rc.Calls {
+			if c.Op == "DrawText" && c.Rect.X+c.Rect.W < now {
+				gutter++
+			}
+		}
+		if n := len(inColour(rc, "DrawText", markRed)); n != 1 || gutter != want {
+			t.Errorf("numbers %v: %d signs drawn, want one, among %d texts in the gutter, want %d", numbers, n, gutter, want)
 		}
 		h.clickAt(h.caretPoint(1, 2))
 		if ln, col := h.line(); ln != 1 || col != 2 {
