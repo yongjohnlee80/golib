@@ -69,6 +69,31 @@ type Terminal = terminal.Terminal
 // Deprecated: use [terminal.TerminalView], from github.com/yongjohnlee80/golib/tui/widget/terminal.
 type TerminalView = terminal.TerminalView
 
+// TerminalMirror is a [TerminalProcess] whose screen is kept elsewhere: by a host that
+// holds the program while nobody watches, and shows it to the Terminal in frames. The
+// Terminal then follows that screen rather than keep one of its own:
+//
+//   - It answers none of the program's questions: the screen's keeper does, once.
+//   - Its size is a wish. Resize asks for it, and the Terminal's screen changes at
+//     the TerminalFrameSize that comes in its place among the output.
+//   - A TerminalFrameScreen takes the place of all that was shown.
+//
+// Its Read is not used. Close lets go of the program or hangs it up, as the process
+// means it.
+//
+// Deprecated: use [terminal.TerminalMirror], from github.com/yongjohnlee80/golib/tui/widget/terminal.
+type TerminalMirror = terminal.TerminalMirror
+
+// TerminalFrameKind says what a TerminalFrame is.
+//
+// Deprecated: use [terminal.TerminalFrameKind], from github.com/yongjohnlee80/golib/tui/widget/terminal.
+type TerminalFrameKind = terminal.TerminalFrameKind
+
+// TerminalFrame is one piece of what a TerminalMirror shows.
+//
+// Deprecated: use [terminal.TerminalFrame], from github.com/yongjohnlee80/golib/tui/widget/terminal.
+type TerminalFrame = terminal.TerminalFrame
+
 // TerminalSignaler is a [TerminalProcess] that can signal its program's process group. *pty.PTY
 // is one; a process that is not cannot be signalled.
 //
@@ -173,6 +198,19 @@ const (
 	//
 	// Deprecated: use [terminal.TerminalSearchScope], from github.com/yongjohnlee80/golib/tui/widget/terminal.
 	TerminalSearchScope = terminal.TerminalSearchScope
+	// TerminalFrameOutput is what the program wrote, after what came before.
+	//
+	// Deprecated: use [terminal.TerminalFrameOutput], from github.com/yongjohnlee80/golib/tui/widget/terminal.
+	TerminalFrameOutput = terminal.TerminalFrameOutput
+	// TerminalFrameScreen begins anew: Bytes draw a screen of Rows by Cols, as
+	// [vt.Screen.Snapshot] writes it. It is the first frame.
+	//
+	// Deprecated: use [terminal.TerminalFrameScreen], from github.com/yongjohnlee80/golib/tui/widget/terminal.
+	TerminalFrameScreen = terminal.TerminalFrameScreen
+	// TerminalFrameSize is that the screen changed to Rows by Cols here.
+	//
+	// Deprecated: use [terminal.TerminalFrameSize], from github.com/yongjohnlee80/golib/tui/widget/terminal.
+	TerminalFrameSize = terminal.TerminalFrameSize
 )
 
 // The forwarded vars are terminal's values, copied: read them, never assign one, since
