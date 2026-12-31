@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yongjohnlee80/golib/tui/widget/core"
@@ -179,6 +180,7 @@ type Terminal struct {
 	off  tui.Offscreen // where Render draws for the view
 
 	proc      TerminalProcess
+	mirrored  atomic.Bool // proc is a TerminalMirror; read off the loop too, as a new screen is drawn
 	resizer   *ptyResizer // hands proc its sizes, in order, off the loop
 	procMu    sync.Mutex  // guards the lifecycle records and shutdown handle
 	lifecycle *TerminalStopResult
@@ -259,7 +261,17 @@ func defaultShell(path string) string {
 }
 
 func (t *Terminal) newScreen() *vt.Screen {
-	return vt.New(t.rows, t.cols, vt.WithScrollback(t.cfg.scrollback), vt.WithReply(t.send))
+	return t.screenOf(t.rows, t.cols)
+}
+
+// screenOf is an empty screen of a size. It answers the program unless that is a mirror's,
+// whose keeper does.
+func (t *Terminal) screenOf(rows, cols int) *vt.Screen {
+	return vt.New(rows, cols, vt.WithScrollback(t.cfg.scrollback), vt.WithReply(func(b []byte) {
+		if !t.mirrored.Load() {
+			t.send(b)
+		}
+	}))
 }
 
 // Init mounts the Terminal; a Start asked before the mount runs now.
@@ -448,7 +460,9 @@ func (t *Terminal) resize(rows, cols int) {
 		return
 	}
 	t.rows, t.cols = rows, cols
-	t.scr.Resize(rows, cols)
+	if !t.running || !t.mirrored.Load() { // a mirror's screen changes when its keeper says
+		t.scr.Resize(rows, cols)
+	}
 	if t.running {
 		t.resizer.resize(rows, cols)
 	}

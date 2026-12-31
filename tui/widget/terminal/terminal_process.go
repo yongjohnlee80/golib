@@ -1,7 +1,9 @@
 package terminal
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/yongjohnlee80/golib/tui/widget/core"
@@ -126,23 +128,43 @@ func (t *Terminal) landAs(proc TerminalProcess, err error) (landErr, cleanErr er
 	t.gen = gen
 	t.proc = proc
 	t.resizer = &ptyResizer{proc: proc}
+	mirror, mirrored := proc.(TerminalMirror)
+	if !mirrored && t.mirrored.Load() { // the next program finds a screen of the Terminal's own size
+		t.scr.Resize(t.rows, t.cols)
+	}
+	t.mirrored.Store(mirrored)
 	t.running, t.exited = true, false
+	if mirrored {
+		t.resizer.resize(t.rows, t.cols) // its size is its keeper's, until it is asked for ours
+	}
 	t.in, t.wr = in, wr
 	wr.Bind(ctx.App())
 	app := ctx.App()
 	t.pumps.Add(1)
 	go func() {
 		defer t.pumps.Done()
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := proc.Read(buf)
-			if n > 0 {
-				if _, werr := wr.Write(buf[:n]); werr != nil {
+		write := func(b []byte) error {
+			_, err := wr.Write(b)
+			return err
+		}
+		if mirrored {
+			err := t.follow(app, mirror, gen, write)
+			if errors.Is(err, core.ErrClosed) {
+				return // stopped or unmounted
+			}
+			if !errors.Is(err, io.EOF) {
+				_ = proc.Close() // its keeper is gone, or speaks another language: let go of
+			}
+		} else {
+			buf := make([]byte, 32<<10)
+			for {
+				n, err := proc.Read(buf)
+				if n > 0 && write(buf[:n]) != nil {
 					return // stopped or unmounted
 				}
-			}
-			if err != nil {
-				break
+				if err != nil {
+					break
+				}
 			}
 		}
 		code, _ := proc.Wait()
@@ -249,6 +271,11 @@ func (t *Terminal) report(err error) {
 
 func (t *Terminal) ingest(b []byte) {
 	t.scr.Write(b)
+	t.drawn()
+}
+
+// drawn is what follows a change of what the screen shows.
+func (t *Terminal) drawn() {
 	if title := t.scr.Title(); title != t.title {
 		t.title = title
 		if t.cfg.onTitle != nil {
