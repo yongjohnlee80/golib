@@ -26,6 +26,7 @@ type keeper struct {
 	ended   bool
 	closed  bool
 	lazy    bool // a size that is asked for is not taken yet
+	nexts   int  // how often a frame was asked for
 }
 
 func newKeeper(rows, cols int) *keeper {
@@ -64,6 +65,8 @@ func (k *keeper) show() {
 func (k *keeper) Next() (TerminalFrame, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.nexts++
+	k.cond.Broadcast()
 	for len(k.frames) == 0 && !k.ended {
 		k.cond.Wait()
 	}
@@ -384,10 +387,11 @@ func TestAProgramStartedWhileAMirrorsScreenIsDrawn(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		pumpGone := make(chan struct{})
-		go func() { k.Wait(); close(pumpGone) }()
-		<-pumpGone
-		time.Sleep(10 * time.Millisecond) // the screen being drawn is done by now, on this or the next round
+		k.mu.Lock()
+		for k.nexts < 2 { // the screen has been drawn, and the next frame is asked for
+			k.cond.Wait()
+		}
+		k.mu.Unlock()
 		h.OnLoop(func() {
 			if strings.Contains(shown(term.scr), "{w 1") {
 				t.Fatal("the next program's Terminal shows the mirror's screen")
