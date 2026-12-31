@@ -332,6 +332,11 @@ type Keymap = editor.Keymap
 // Deprecated: use [editor.MarkShower], from github.com/yongjohnlee80/golib/tui/widget/editor.
 type MarkShower = editor.MarkShower
 
+// Placer says where a place in the text it shows is, for a popup beside it (core.PopupHost's OpenPopupAt).
+//
+// Deprecated: use [editor.Placer], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type Placer = editor.Placer
+
 // MarkRole is a role's looks, each over what is under it: a sign's, a range's, a note's.
 //
 // Deprecated: use [editor.MarkRole], from github.com/yongjohnlee80/golib/tui/widget/editor.

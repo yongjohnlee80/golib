@@ -32,6 +32,7 @@ type ViewChooser interface{ SetView(v EditorView) }
 var (
 	_ LineNumberer       = (*Editor)(nil)
 	_ MarkShower         = (*Editor)(nil)
+	_ Placer             = (*Editor)(nil)
 	_ Ruler              = (*Editor)(nil)
 	_ Wrapper            = (*Editor)(nil)
 	_ CursorColorer      = (*Editor)(nil)

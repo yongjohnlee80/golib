@@ -18,6 +18,11 @@ type MarkShower interface {
 	SetSignColumn(on bool)
 }
 
+// Placer says where a place in the text it shows is, for a popup beside it (core.PopupHost's OpenPopupAt).
+type Placer interface {
+	PlaceRect(p Place) (tui.Rect, bool)
+}
+
 // MarkRole is a role's looks, each over what is under it: a sign's, a range's, a note's.
 type MarkRole struct {
 	Name              string
@@ -158,6 +163,40 @@ func (e *Editor) SetSignColumn(on bool) {
 		e.RequestLayout()
 		e.MarkDirty()
 	}
+}
+
+// TextPosAt is place p of the shown text by its line and cluster, cut to the text: the cluster its byte is
+// in, or the line's end.
+func (c *EditorCore) TextPosAt(p Place) TextPos {
+	at := TextPos{Line: min(max(p.Line, 0), len(c.buf.Lines)-1)}
+	if p.Line != at.Line {
+		if p.Line > at.Line {
+			at.Col = len(c.buf.LineClusters(at.Line))
+		}
+		return at
+	}
+	end := 0
+	for _, cl := range c.buf.LineClusters(at.Line) {
+		if end += len(cl); p.Byte < end {
+			break
+		}
+		at.Col++
+	}
+	return at
+}
+
+// PlaceRect is the cell place p of the text is drawn at now, in the Editor's own frame. ok is false when it
+// is scrolled out of the view, or a document view is drawn in the text's place.
+func (e *Editor) PlaceRect(p Place) (r tui.Rect, ok bool) {
+	if e.doc.Shown() {
+		return r, false
+	}
+	l, b, at := &e.cells, &e.core.buf, e.core.TextPosAt(p)
+	x, y, ok := e.rowMap().caret(l.top, l.left, at.Line, at.Col, b.CellsAt(at.Line, at.Col, e.width))
+	if !ok || x < 0 || x >= l.w || y < 0 || y >= l.h {
+		return r, false
+	}
+	return tui.Rect{X: l.gutter + x, Y: y + e.headerRows(), W: 1, H: 1}, true
 }
 
 // noteRoom is the least a note is drawn in, and noteGap the cells between the text and it.

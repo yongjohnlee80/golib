@@ -263,3 +263,33 @@ func TestTwoEditorsDrawTheirBuffersMarks(t *testing.T) {
 		t.Errorf("after an edit in the other editor: %v, want the letter two on", got)
 	}
 }
+
+// TestAPlaceIsWhereItsLetterIsDrawn: past the gutter, on its wrapped row, by its bytes and not its clusters;
+// none once it is scrolled away. A place outside the text is cut to it.
+func TestAPlaceIsWhereItsLetterIsDrawn(t *testing.T) {
+	h, ed, sh, _ := markedEditor(t, 16, "a\u0301한x\none two three\n"+strings.Repeat("y\n", 20),
+		editor.WithEditorLineNumbers(true), editor.WithEditorWrap(core.WrapSoft))
+	h.onLoop(func() { ed.SetSignColumn(true) }) // the gutter's nine cells, six of text beside the scroll indicator
+	h.barrier(sh)
+	at := func(line, b int) (r tui.Rect, ok bool) {
+		h.onLoop(func() { r, ok = ed.PlaceRect(editor.Place{Line: line, Byte: b}) })
+		return r, ok
+	}
+	for _, c := range []struct{ line, b, x, y int }{
+		{0, 0, 9, 0}, {0, 1, 9, 0}, {0, 3, 10, 0}, {0, 6, 12, 0}, {0, 7, 13, 0}, {0, 99, 13, 0}, {1, 4, 9, 2}, {1, 8, 9, 3}, {-1, 5, 9, 0},
+	} {
+		if r, ok := at(c.line, c.b); !ok || r != (tui.Rect{X: c.x, Y: c.y, W: 1, H: 1}) {
+			t.Errorf("%d:%d is at %v (%v), want %d,%d:\n%s", c.line, c.b, r, ok, c.x, c.y, h.grid())
+		}
+	}
+	h.onLoop(func() { ed.SetTopLine(3) })
+	h.barrier(sh)
+	for _, line := range []int{0, 15} {
+		if r, ok := at(line, 0); ok {
+			t.Errorf("line %d, not in the view, is at %v", line, r)
+		}
+	}
+	if r, ok := at(3, 0); !ok || r.Y != 0 {
+		t.Errorf("the top line is at %v (%v)", r, ok)
+	}
+}
