@@ -5,6 +5,7 @@ import (
 
 	"github.com/yongjohnlee80/golib/tui"
 	"github.com/yongjohnlee80/golib/tui/vt"
+	"github.com/yongjohnlee80/golib/tui/widget/core"
 )
 
 // TerminalMirror is a [TerminalProcess] whose screen is kept elsewhere: by a host that
@@ -52,6 +53,23 @@ const maxMirrorSize = 4096
 // follow shows a mirror's frames, in their order, until its last. gen is the Terminal's
 // program they belong to. Off the UI loop, whose queue keeps the order.
 func (t *Terminal) follow(app *tui.App, m TerminalMirror, gen int, write func([]byte) error) error {
+	// onLoop waits until the loop has done fn, so that a loop that stands still holds one
+	// screen and not all that a keeper sends meanwhile.
+	onLoop := func(fn func()) error {
+		done := make(chan struct{})
+		app.Update(func() {
+			defer close(done)
+			if gen == t.gen {
+				fn()
+			}
+		})
+		select {
+		case <-done:
+			return nil
+		case <-app.Done():
+			return core.ErrClosed
+		}
+	}
 	for {
 		f, err := m.Next()
 		if err != nil {
@@ -67,21 +85,22 @@ func (t *Terminal) follow(app *tui.App, m TerminalMirror, gen int, write func([]
 			}
 		case TerminalFrameScreen:
 			// Drawn here and shown whole: a full scrollback takes longer than a frame may.
-			scr := t.screenOf(f.Rows, f.Cols)
+			scr, adopt := t.screenOf(f.Rows, f.Cols)
 			scr.Write(f.Bytes)
-			app.Update(func() {
-				if gen == t.gen {
-					t.replaceScreen(scr)
-				}
-			})
+			if err := onLoop(func() {
+				adopt()
+				t.replaceScreen(scr)
+			}); err != nil {
+				return err
+			}
 		case TerminalFrameSize:
-			app.Update(func() {
-				if gen == t.gen {
-					t.scr.Resize(f.Rows, f.Cols)
-					t.normal.clamp(t)
-					t.MarkDirty()
-				}
-			})
+			if err := onLoop(func() {
+				t.scr.Resize(f.Rows, f.Cols)
+				t.normal.clamp(t)
+				t.MarkDirty()
+			}); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("terminal: a frame of kind %d", f.Kind)
 		}

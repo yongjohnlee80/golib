@@ -129,10 +129,10 @@ func (t *Terminal) landAs(proc TerminalProcess, err error) (landErr, cleanErr er
 	t.proc = proc
 	t.resizer = &ptyResizer{proc: proc}
 	mirror, mirrored := proc.(TerminalMirror)
-	if !mirrored && t.mirrored.Load() { // the next program finds a screen of the Terminal's own size
+	if !mirrored && t.mirrored { // the next program finds a screen of the Terminal's own size
 		t.scr.Resize(t.rows, t.cols)
 	}
-	t.mirrored.Store(mirrored)
+	t.mirrored = mirrored
 	t.running, t.exited = true, false
 	if mirrored {
 		t.resizer.resize(t.rows, t.cols) // its size is its keeper's, until it is asked for ours

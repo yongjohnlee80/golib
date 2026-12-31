@@ -366,3 +366,60 @@ func shown(s *vt.Screen) string {
 	fmt.Fprint(&b, row, col, visible)
 	return b.String()
 }
+
+// TestAProgramStartedWhileAMirrorsScreenIsDrawn gets none of the answers to what is asked in
+// it, nor the screen itself: it is drawn off the loop, and belongs to nobody any more.
+func TestAProgramStartedWhileAMirrorsScreenIsDrawn(t *testing.T) {
+	for range 20 {
+		k := newKeeper(4, 20)
+		term, h, _ := mountTerminal(t, k)
+		k.mu.Lock()
+		k.push(TerminalFrame{Kind: TerminalFrameScreen, Rows: 4, Cols: 20, Bytes: []byte(strings.Repeat("\x1b[6n\x1b[cwords that take a while\r\n", 4000))})
+		k.mu.Unlock()
+		next := newAnsweringProc()
+		h.OnLoop(func() {
+			term.Stop()
+			term.cfg.start = nextStart(next)
+			if err := term.Start(); err != nil {
+				t.Fatal(err)
+			}
+		})
+		pumpGone := make(chan struct{})
+		go func() { k.Wait(); close(pumpGone) }()
+		<-pumpGone
+		time.Sleep(10 * time.Millisecond) // the screen being drawn is done by now, on this or the next round
+		h.OnLoop(func() {
+			if strings.Contains(shown(term.scr), "{w 1") {
+				t.Fatal("the next program's Terminal shows the mirror's screen")
+			}
+		})
+		select {
+		case <-next.got:
+			t.Fatal("the next program was sent an answer it never asked for")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// TestAStalledLoopHoldsOneScreen: a keeper that sends screen after screen waits for the loop.
+func TestAStalledLoopHoldsOneScreen(t *testing.T) {
+	k := newKeeper(4, 20)
+	k.show()
+	term, h, _ := mountTerminal(t, k)
+	eventually(t, h, "the first screen", func() bool { r, _ := term.scr.Size(); return r == 4 })
+	h.OnLoop(func() { // nothing is taken off the queue meanwhile
+		k.mu.Lock()
+		for range 50 {
+			k.push(TerminalFrame{Kind: TerminalFrameScreen, Rows: 4, Cols: 20, Bytes: []byte("x")})
+		}
+		k.mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+		k.mu.Lock()
+		left := len(k.frames)
+		k.mu.Unlock()
+		if left < 48 {
+			t.Errorf("%d screens were taken while the loop stood still", 50-left)
+		}
+	})
+	eventually(t, h, "all of them", func() bool { k.mu.Lock(); defer k.mu.Unlock(); return len(k.frames) == 0 })
+}
