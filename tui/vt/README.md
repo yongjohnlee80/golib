@@ -28,8 +28,7 @@ padded, as xterm's is.
 
 `Snapshot` is the screen as the bytes that draw it on a new `Screen` of the same size, its scrollback,
 cursor, modes and title included, so that a host can show a running program to somebody who comes
-later, and let its output go on there. `Settled` says when it can be taken: not in the middle of a
-sequence.
+later, and let its output go on there. It can be taken after any byte.
 
 ## Example
 

@@ -14,8 +14,8 @@ import (
 // on there. A host that keeps a program running while nobody watches gives it to
 // whoever watches next.
 //
-// It is taken between two sequences (Settled): in the middle of one, the rest of
-// it would reach the new screen without its beginning. What is not on the screen
+// It can be taken after any byte: one taken in the middle of a sequence or of a
+// character ends with its beginning. What is not on the screen
 // it shows is left out: the alternate screen as it was left (its content, its
 // saved cursor, its keyboard flags) while the primary is shown, that the last
 // row was continued by one that is gone, and what REP would repeat right after a
@@ -36,12 +36,8 @@ func (s *Screen) Snapshot() []byte {
 		w.saved(&s.alt)
 	}
 	w.state()
-	return w.out
+	return append(w.out, s.begun...)
 }
-
-// Settled reports whether what was written so far ends with a whole sequence and
-// a whole character.
-func (s *Screen) Settled() bool { return s.p.Ground() }
 
 // snapshot writes a Screen out. pen is the pen the reader has by now.
 type snapshot struct {

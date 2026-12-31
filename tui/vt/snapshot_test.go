@@ -81,13 +81,13 @@ func differ(a, b *Screen) string {
 		return fmt.Sprintf("tabs %v, %v", a.tabs, b.tabs)
 	case a.last.ok != b.last.ok || a.last.ok && a.last != b.last || a.last.ok && a.lastGraphic != b.lastGraphic:
 		return fmt.Sprintf("last %+v %q, %+v %q", a.last, a.lastGraphic, b.last, b.lastGraphic)
-	case !b.Settled():
-		return "the snapshot ends in the middle of a sequence"
+	case string(a.begun) != string(b.begun):
+		return fmt.Sprintf("in the middle of %q, %q", a.begun, b.begun)
 	}
 	return ""
 }
 
-// TestSnapshotOfRecordedPrograms: at every whole step of a real program's output, what
+// TestSnapshotOfRecordedPrograms: at some sixty places of a real program's output, in the middle of sequences too, what
 // is drawn from the snapshot is the screen, and stays so through all that follows.
 func TestSnapshotOfRecordedPrograms(t *testing.T) {
 	bins, _ := filepath.Glob(filepath.Join("testdata", "transcripts", "*.0.bin"))
@@ -109,7 +109,7 @@ func TestSnapshotOfRecordedPrograms(t *testing.T) {
 			step := max(len(in)/60, 1)
 			for i, b := range in {
 				s.Write([]byte{b})
-				if i%step != 0 && i != len(in)-1 || !s.Settled() {
+				if i%step != 0 && i != len(in)-1 {
 					continue
 				}
 				taken++
@@ -142,7 +142,11 @@ func TestSnapshotOfAnything(t *testing.T) {
 		r := rand.New(rand.NewSource(int64(seed)))
 		rows, cols := 2+r.Intn(8), 2+r.Intn(14)
 		s := New(rows, cols, WithScrollback([]int{0, 3, 50}[r.Intn(3)]))
-		before := program(r, 5+r.Intn(60), rows, cols)
+		before, rest := program(r, 5+r.Intn(60), rows, cols), ""
+		if r.Intn(2) == 0 { // cut anywhere, in the middle of a sequence or of a character too
+			n := r.Intn(len(before))
+			before, rest = before[:n], before[n:]
+		}
 		s.Write([]byte(before))
 		if r.Intn(3) == 0 {
 			rows, cols = 2+r.Intn(8), 2+r.Intn(14)
@@ -179,25 +183,11 @@ func TestSnapshotOfAnything(t *testing.T) {
 		if s.buf == &s.pri {
 			s.alt = buffer{lines: s.blankLines(rows, styleNone)}
 		}
-		after := []string{"", "\u0301", "\u200d💻", "🇷", "\ufe0f", "\x1b[3b"}[r.Intn(6)] + program(r, 30, rows, cols)
+		after := rest + []string{"", "\u0301", "\u200d💻", "🇷", "\ufe0f", "\x1b[3b"}[r.Intn(6)] + program(r, 30, rows, cols)
 		s.Write([]byte(after))
 		c.Write([]byte(after))
 		if d := differ(s, c); d != "" {
 			t.Fatalf("seed %d, %dx%d, after more: %s\nbefore %q\nafter %q", seed, rows, cols, d, before, after)
-		}
-	}
-}
-
-// TestSettled: not in the middle of a sequence or of a character.
-func TestSettled(t *testing.T) {
-	s := New(2, 10)
-	for _, c := range []struct {
-		in   string
-		want bool
-	}{{"a", true}, {"\x1b", false}, {"[3", false}, {"1m", true}, {"\xe6\x97", false}, {"\xa5", true}, {"\x1b]2;t", false}, {"\x07", true}} {
-		s.Write([]byte(c.in))
-		if s.Settled() != c.want {
-			t.Errorf("after %q: %v", c.in, !c.want)
 		}
 	}
 }
@@ -222,6 +212,30 @@ func BenchmarkSnapshot(b *testing.B) {
 	})
 }
 
+// TestSnapshotAfterEveryByte: in every kind of sequence, in a character, in one that is
+// abandoned, and in a string longer than is kept.
+func TestSnapshotAfterEveryByte(t *testing.T) {
+	in := "a\x1b[1;31mb한\x1b]2;a title 日\x07c\x1b]2;another\x1b\\e\u0301\x1b[?2004h\x1b(0q\x1bPdcs\x1b\\x\xc2\x9b32mz\x1b[4;5Hend\x18k\x1b[3\x1b[34mm\x1b[3\n2mn\x1b[\r7;\bmo" +
+		"\x1b]2;" + strings.Repeat("long ", 3000) + "\x1b\\after"
+	whole := New(5, 20)
+	whole.Write([]byte(in))
+	for i := range len(in) {
+		if i > 200 && i < len(in)-200 && i%997 != 0 {
+			continue
+		}
+		s := New(5, 20)
+		s.Write([]byte(in[:i]))
+		c := drawn(s)
+		if d := differ(s, c); d != "" {
+			t.Fatalf("after %q: %s", in[max(i-20, 0):i], d)
+		}
+		c.Write([]byte(in[i:]))
+		if d := differ(whole, c); d != "" {
+			t.Fatalf("cut after %q: %s", in[max(i-20, 0):i], d)
+		}
+	}
+}
+
 // TestSnapshotInTheMiddleOfACharacter: what comes next joins what was printed last, at
 // every place in clusters of several code points, in insert mode, at the right edge and
 // under a colour; and REP repeats it.
@@ -234,9 +248,6 @@ func TestSnapshotInTheMiddleOfACharacter(t *testing.T) {
 					whole, s := New(5, 8), New(5, 8)
 					whole.Write([]byte(string(in)))
 					s.Write([]byte(string(in[:i])))
-					if !s.Settled() {
-						continue
-					}
 					c := drawn(s)
 					if d := differ(s, c); d != "" {
 						t.Fatalf("%q at %d: %s", string(in), i, d)
