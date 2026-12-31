@@ -95,6 +95,7 @@ type Screen struct {
 	shape CursorShape
 	title string
 	hist  history
+	gone  []line // scrollUp's own, kept for its room
 	reply func([]byte)
 
 	// last is the cell the previous print wrote, while nothing has moved
@@ -189,8 +190,8 @@ func (s *Screen) Wrapped(row int) bool {
 // Scrollback is the number of lines held above the primary screen.
 func (s *Screen) Scrollback() int { return s.hist.len() }
 
-// Line is scrollback line i, oldest first. The slice is the screen's own;
-// a caller that keeps it past the next Write copies it.
+// Line is scrollback line i, oldest first. The slice is the screen's own: a
+// caller changes nothing in it.
 func (s *Screen) Line(i int) []Cell {
 	if i < 0 || i >= s.hist.len() {
 		return nil
@@ -205,7 +206,7 @@ func (s *Screen) LineWrapped(i int) bool {
 	if i < 0 || i >= s.hist.len() {
 		return false
 	}
-	return s.hist.at(i).wrapped
+	return s.hist.wrapped(i)
 }
 
 // Dropped is how many lines have left the top of a full scrollback since
@@ -256,6 +257,17 @@ var decGraphics = [...]rune{
 	'⎺', '⎻', '─', '⎼', '⎽', '├', '┤', '┴', '┬', '│', '≤', '≥', 'π', '≠', '£', '·',
 }
 
+// plain are the characters most output is made of, 0x20 to 0x7E.
+const plain = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+
+// text is string(r), a piece of plain where it can be: nothing is made for each letter.
+func text(r rune) string {
+	if r >= 0x20 && r < 0x7F {
+		return plain[r-0x20 : r-0x20+1]
+	}
+	return string(r)
+}
+
 func (s *Screen) print(r rune) {
 	switch s.cur.charsets[s.cur.gl] {
 	case csDEC:
@@ -270,7 +282,7 @@ func (s *Screen) print(r rune) {
 	if s.last.ok && s.join(r) {
 		return
 	}
-	c := string(r)
+	c := text(r)
 	w := grapheme.ClusterWidth(c, false)
 	if w == 0 {
 		return // a zero-width rune with nothing to join: xterm drops it too
@@ -459,9 +471,19 @@ func (s *Screen) scrollUp(n int) {
 			s.hist.push(ls[i])
 		}
 	}
+	// The rows that leave come back blank at the bottom: the scrollback keeps none of their cells.
+	s.gone = append(s.gone[:0], ls[s.top:s.top+n]...)
 	copy(ls[s.top:], ls[s.top+n:s.bot+1])
-	for i := s.bot - n + 1; i <= s.bot; i++ {
-		ls[i] = s.blankLine(s.cur.pen.BG)
+	for i, l := range s.gone {
+		if len(l.cells) != s.cols { // one column wide, a row may hold a wide cluster a change of size put there
+			ls[s.bot-n+1+i] = s.blankLine(s.cur.pen.BG)
+			continue
+		}
+		l.cells[0] = blank(s.cur.pen.BG)
+		for done := 1; done < len(l.cells); done *= 2 {
+			copy(l.cells[done:], l.cells[:done])
+		}
+		ls[s.bot-n+1+i] = line{cells: l.cells}
 	}
 }
 
@@ -548,63 +570,4 @@ func (s *Screen) reply1(b []byte) {
 	if s.reply != nil {
 		s.reply(b)
 	}
-}
-
-// history is the scrollback: a ring of at most max lines.
-type history struct {
-	lines   []line
-	start   int
-	n       int
-	max     int
-	dropped int // lines that have left the top, ever
-}
-
-func (h *history) len() int { return h.n }
-
-func (h *history) at(i int) line { return h.lines[(h.start+i)%len(h.lines)] }
-
-func (h *history) push(l line) {
-	if h.max == 0 {
-		return
-	}
-	if len(h.lines) < h.max {
-		// Grow until the cap, then the ring overwrites the oldest.
-		if h.start == 0 && h.n == len(h.lines) {
-			h.lines = append(h.lines, l)
-			h.n++
-			return
-		}
-	}
-	if h.n < len(h.lines) {
-		h.lines[(h.start+h.n)%len(h.lines)] = l
-		h.n++
-		return
-	}
-	h.lines[h.start] = l
-	h.start = (h.start + 1) % len(h.lines)
-	h.dropped++
-}
-
-// all returns the scrollback oldest first, as a fresh slice.
-func (h *history) all() []line {
-	out := make([]line, h.n)
-	for i := range out {
-		out[i] = h.at(i)
-	}
-	return out
-}
-
-// set replaces the scrollback with ls, keeping the newest max.
-func (h *history) set(ls []line) {
-	if len(ls) > h.max {
-		h.dropped += len(ls) - h.max
-		ls = ls[len(ls)-h.max:]
-	}
-	h.lines = append([]line(nil), ls...)
-	h.start, h.n = 0, len(ls)
-}
-
-func (h *history) clear() {
-	h.dropped += h.n
-	h.lines, h.start, h.n = nil, 0, 0
 }
