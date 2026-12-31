@@ -88,17 +88,10 @@ func (t *Terminal) follow(app *tui.App, m TerminalMirror, gen int, write func([]
 	}
 }
 
-// replaceScreen shows scr in place of the screen. A view of the scrollback keeps its
-// distance from the end, where the two are the same text.
+// replaceScreen shows scr in place of the screen. A view of the scrollback stays at its
+// line: it is the same text, unless the keeper's scrollback was full and has moved on.
 func (t *Terminal) replaceScreen(scr *vt.Screen) {
-	before := t.lineCount()
 	t.scr = scr
-	if t.mode == TerminalNormal {
-		d := t.lineCount() - before
-		t.normal.top += d
-		t.normal.line += d
-		t.normal.aLine += d
-		t.normal.dropped = scr.Dropped()
-	}
+	t.normal.dropped = scr.Dropped() // a screen just drawn counts from its own beginning
 	t.drawn()
 }

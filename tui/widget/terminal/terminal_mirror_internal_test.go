@@ -31,7 +31,7 @@ type keeper struct {
 func newKeeper(rows, cols int) *keeper {
 	k := &keeper{}
 	k.cond = sync.NewCond(&k.mu)
-	k.scr = vt.New(rows, cols, vt.WithScrollback(200), vt.WithReply(func([]byte) { k.replies++ }))
+	k.scr = vt.New(rows, cols, vt.WithReply(func([]byte) { k.replies++ }))
 	return k
 }
 
@@ -119,8 +119,12 @@ func (k *keeper) snapshot() string {
 }
 
 // eventually waits for ok, asked on the loop.
-func eventually(t *testing.T, h interface{ OnLoop(func()) }, what string, ok func() bool) {
+func eventually(t *testing.T, h interface{ OnLoop(func()) }, what string, ok func() bool, onNever ...func()) {
 	t.Helper()
+	var never func()
+	if len(onNever) > 0 {
+		never = onNever[0]
+	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(2 * time.Millisecond) {
 		var done bool
 		h.OnLoop(func() { done = ok() })
@@ -128,6 +132,9 @@ func eventually(t *testing.T, h interface{ OnLoop(func()) }, what string, ok fun
 			return
 		}
 		if time.Now().After(deadline) {
+			if never != nil {
+				h.OnLoop(never)
+			}
 			t.Fatalf("never: %s", what)
 		}
 	}
@@ -142,7 +149,6 @@ func TestAMirrorShowsItsKeepersScreen(t *testing.T) {
 		k.write("before anybody looked\r\n\x1b[31m" + strings.Repeat("line\r\n", 12) + "\x1b[3") // in the middle of a sequence
 		k.show()
 		term, h, _ := mountTerminal(t, k)
-		term.cfg.scrollback = 200
 		for i := range 60 {
 			switch r.IntN(8) {
 			case 0:
@@ -157,7 +163,19 @@ func TestAMirrorShowsItsKeepersScreen(t *testing.T) {
 				k.write(fmt.Sprintf("\x1b[3%dm%d 日本 e\u0301 words that wrap %d\r\n", i%8, seed, i))
 			}
 		}
-		eventually(t, h, "the keeper's screen", func() bool { return string(term.scr.Snapshot()) == k.snapshot() })
+		eventually(t, h, "the keeper's screen", func() bool { return string(term.scr.Snapshot()) == k.snapshot() }, func() {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			r1, c1 := term.scr.Size()
+			r2, c2 := k.scr.Size()
+			t.Errorf("seed %d: %d by %d, scrollback %d, dropped %d; the keeper's %d by %d, %d, %d; %d frames left, running %v, wish %v", seed, r1, c1, term.scr.Scrollback(), term.scr.Dropped(), r2, c2, k.scr.Scrollback(), k.scr.Dropped(), len(k.frames), term.Running(), k.asked)
+			a, b := string(term.scr.Snapshot()), string(k.scr.Snapshot())
+			i := 0
+			for i < len(a) && i < len(b) && a[i] == b[i] {
+				i++
+			}
+			t.Errorf("at byte %d of %d and %d:\n%.300q\n%.300q", i, len(a), len(b), a[max(i-60, 0):], b[max(i-60, 0):])
+		})
 		k.mu.Lock()
 		typed, answered := k.typed, k.replies
 		k.mu.Unlock()
@@ -248,7 +266,7 @@ func TestAMirrorThatSaysNonsenseIsLetGo(t *testing.T) {
 	pumpsGone(t, term)
 }
 
-// TestAViewOfTheScrollbackStaysWhereItIs when the screen is replaced by the same, with more below.
+// TestAViewOfTheScrollbackStaysWhereItIs when the screen is replaced by one with more below.
 func TestAViewOfTheScrollbackStaysWhereItIs(t *testing.T) {
 	k := newKeeper(4, 20)
 	for i := range 40 {
@@ -266,13 +284,14 @@ func TestAViewOfTheScrollbackStaysWhereItIs(t *testing.T) {
 			t.Fatalf("at %q", at())
 		}
 	})
-	k.show()
-	h.OnLoop(func() {})
-	eventually(t, h, "all frames shown", func() bool { k.mu.Lock(); defer k.mu.Unlock(); return len(k.frames) == 0 })
-	time.Sleep(20 * time.Millisecond)
+	for i := range 30 {
+		k.write(fmt.Sprintf("line %d\r\n", 40+i))
+	}
+	k.show() // the window had fallen behind
+	eventually(t, h, "the new screen", func() bool { return string(term.scr.Snapshot()) == k.snapshot() })
 	h.OnLoop(func() {
-		if at() != "line 10" {
-			t.Errorf("after the same screen again, at %q", at())
+		if at() != "line 10" || term.normal.top != 9 {
+			t.Errorf("on the new screen, at %q, from %d", at(), term.normal.top)
 		}
 	})
 }
