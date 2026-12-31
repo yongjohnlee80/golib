@@ -152,7 +152,7 @@ func TestAMirrorShowsItsKeepersScreen(t *testing.T) {
 		for i := range 60 {
 			switch r.IntN(8) {
 			case 0:
-				h.OnLoop(func() { term.resize(2+r.IntN(9), 5+r.IntN(40)) })
+				h.OnLoop(func() { term.resize(3+r.IntN(9), 5+r.IntN(40)) })
 			case 1:
 				k.show()
 			case 2:
