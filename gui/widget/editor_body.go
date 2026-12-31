@@ -443,8 +443,14 @@ func (v bodyView) Paint(c gui.Canvas) {
 			for _, m := range ll.Marks {
 				tc.FillRect(gui.Rect{X: at.X + m.Rect.X, Y: at.Y + m.Rect.Y, W: m.Rect.W, H: m.Rect.H}, gui.Solid(m.Color))
 			}
+			// a feature's marked ranges: under the text's own backgrounds in Raw, where the overlay's are
+			// among them, and over a rendered line's, whose overlay follows
+			if !rendered {
+				b.paintRanges(tc, ll, at, th, bg)
+			}
 			ll.Para.PaintBackgrounds(tc, at, ll.Spans)
 			if rendered {
+				b.paintRanges(tc, ll, at, th, bg)
 				for _, m := range overlayMarks(e.core, ll, tint) {
 					tc.FillRect(gui.Rect{X: at.X + m.Rect.X, Y: at.Y + m.Rect.Y, W: m.Rect.W, H: m.Rect.H}, gui.Solid(m.Color))
 				}
@@ -456,10 +462,13 @@ func (v bodyView) Paint(c gui.Canvas) {
 			if e.ShownView() == editor.ViewRaw {
 				paintIndentMarks(tc, e.core, ll, at, b.focused, l.monoFont(), mix(th.Muted, bg, 0.5))
 			}
-			if e.numbers && !ll.Unnumbered && len(ll.Spans) > 0 && ll.Spans[0].Line >= 0 && ll.Spans[0].Line != numbered && len(ll.Para.Lines) > 0 {
+			if (e.numbers || e.signs) && !ll.Unnumbered && len(ll.Spans) > 0 && ll.Spans[0].Line >= 0 && ll.Spans[0].Line != numbered && len(ll.Para.Lines) > 0 {
 				numbered = ll.Spans[0].Line
-				b.paintNumber(c, numbered, oy+ll.Y+ll.Para.Lines[0].Baseline, numbered == cl, th)
+				b.paintGutter(c, numbered, oy+ll.Y+ll.Para.Lines[0].Baseline, numbered == cl, th, bg)
 			}
+		}
+		if !rendered {
+			b.paintLineEnds(tc, lb, i, oy, th, bg)
 		}
 		if lb.bl.Picture != nil {
 			ph := float32(0)
@@ -470,9 +479,8 @@ func (v bodyView) Paint(c gui.Canvas) {
 			lb.bl.Picture.Paint(c.Sub(gui.Rect{X: textLeft, Y: oy + ph, W: lb.bl.PictureSize.W, H: lb.bl.PictureSize.H}))
 			if len(lb.bl.Lines) == 0 {
 				first := l.blocks[i].From
-				if e.numbers { // a picture has no line of its own to number: its first
-					b.paintNumber(c, first, oy+l.lineHeight(l.monoFont())*0.8, cl >= first && cl < l.blocks[i].To, th)
-				}
+				// a picture has no line of its own to number: its first
+				b.paintGutter(c, first, oy+l.lineHeight(l.monoFont())*0.8, cl >= first && cl < l.blocks[i].To, th, bg)
 				if visual && e.core.Highlighted(first, 0, b.focused) { // selected: tinted over
 					tint := sel
 					tint.A = 96
@@ -570,6 +578,16 @@ func rowBaseline(p *flow.Para, y float32) float32 {
 		return p.Lines[n-1].Baseline
 	}
 	return 0
+}
+
+// paintGutter draws what the gutter shows of line ln: its sign, and its number.
+func (b *editorBody) paintGutter(c gui.Canvas, ln int, baseline float32, current bool, th Theme, bg color.NRGBA) {
+	if b.e.signs {
+		b.paintSign(c, ln, baseline, th, bg)
+	}
+	if b.e.numbers {
+		b.paintNumber(c, ln, baseline, current, th)
+	}
 }
 
 // paintNumber draws line ln's number (1-based) right-aligned in the gutter, on the baseline of
