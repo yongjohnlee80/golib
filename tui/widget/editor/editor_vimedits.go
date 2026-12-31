@@ -47,10 +47,10 @@ func (c *EditorCore) joinLines(count int, raw bool) {
 		return
 	}
 	c.beginGroup()
-	cur := b.Lines[b.Ln]
-	at := 0
-	for i := 1; i <= n; i++ {
-		next := b.Lines[b.Ln+i]
+	ln, at := b.Ln, 0
+	b.Anchor = nil
+	for range n {
+		cur, next := b.Lines[ln], b.Lines[ln+1]
 		cut := 0
 		sep := ""
 		if !raw {
@@ -62,13 +62,12 @@ func (c *EditorCore) joinLines(count int, raw bool) {
 			}
 		}
 		at = len(txt.Clusters(cur))
-		// the joined line's marks move onto this one, where its text now starts (Vim's do_join)
-		b.Log.Move(b.Ln+i, cut, b.Ln, len(txt.Clusters(cur+sep)), true)
-		cur += sep + next
+		if sep != "" { // first, so that the joined line's marks come onto its text (Vim's do_join)
+			b.SpliceLine(ln, len(cur), len(cur), sep)
+		}
+		b.DeleteRegion(txt.Pos{Ln: ln, Col: len(txt.Clusters(cur + sep))}, txt.Pos{Ln: ln + 1, Col: cut})
 	}
-	b.SetLine(b.Ln, cur)
-	b.RemoveLines(b.Ln+1, b.Ln+n+1) // after the joined lines' moves, logged above
-	b.Col = at
+	b.Ln, b.Col = ln, at
 	b.Anchor = nil
 	c.clampNormal()
 	c.edited()
@@ -132,7 +131,7 @@ func (c *EditorCore) applyCase(op Action, r opRange) {
 	c.beginGroup()
 	if r.lines {
 		for i := r.lo.Ln; i <= r.hiEx.Ln; i++ {
-			b.SetLine(i, f(b.Lines[i]))
+			b.SpliceLine(i, 0, len(b.Lines[i]), f(b.Lines[i]))
 		}
 		b.Ln = r.lo.Ln
 	} else {
@@ -154,7 +153,8 @@ func (c *EditorCore) applyShiftN(dir int, r opRange, n int) {
 	unit := strings.Repeat(c.shiftUnit(), max(n, 1))
 	c.beginGroup()
 	for i := r.lo.Ln; i <= last; i++ {
-		b.SetLine(i, shiftLine(b.Lines[i], unit, dir))
+		was := len(indent.Leading(b.Lines[i]))
+		b.SpliceLine(i, 0, was, strings.TrimSuffix(shiftLine(b.Lines[i], unit, dir), b.Lines[i][was:]))
 	}
 	b.Ln, b.Col = r.lo.Ln, c.firstNonBlank(r.lo.Ln)
 	b.Anchor = nil

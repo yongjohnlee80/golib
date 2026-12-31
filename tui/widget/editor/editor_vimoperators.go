@@ -232,7 +232,7 @@ func (c *EditorCore) applyOp(op Action, r opRange) {
 			lines := b.Lines[r.lo.Ln : r.hiEx.Ln+1]
 			c.regDelete(strings.Join(lines, "\n"), true)
 			indent := leadingBlanks(lines[0])
-			b.SetLine(r.lo.Ln, indent) // the first line stays, emptied (Vim's cc)
+			b.SpliceLine(r.lo.Ln, len(indent), len(b.Lines[r.lo.Ln]), "") // the first line stays, emptied (Vim's cc)
 			b.RemoveLines(r.lo.Ln+1, r.hiEx.Ln+1)
 			b.Ln, b.Col = r.lo.Ln, len(txt.Clusters(indent))
 		} else {

@@ -79,7 +79,7 @@ func (c *EditorCore) replaceText(s string) {
 			continue
 		}
 		r.stack = append(r.stack, replaceEntry{kind: replOverwrote, orig: cs[b.Col]})
-		b.SetLine(b.Ln, strings.Join(cs[:b.Col], "")+cl+strings.Join(cs[b.Col+1:], ""))
+		b.PutLine(b.Ln, strings.Join(cs[:b.Col], ""), cl, strings.Join(cs[b.Col+1:], ""))
 		b.Col++
 	}
 	c.edited()
@@ -115,7 +115,7 @@ func (c *EditorCore) replaceBackspace() {
 		}
 	default:
 		if cs := b.LineClusters(b.Ln); b.Col > 0 && b.Col <= len(cs) {
-			b.SetLine(b.Ln, strings.Join(cs[:b.Col-1], "")+e.orig+strings.Join(cs[b.Col:], ""))
+			b.PutLine(b.Ln, strings.Join(cs[:b.Col-1], ""), e.orig, strings.Join(cs[b.Col:], ""))
 			b.Col--
 		}
 	}

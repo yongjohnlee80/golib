@@ -74,7 +74,7 @@ func TestReplayedTakesEveryPrimitiveBack(t *testing.T) {
 			n := len(b.Lines)
 			switch r.IntN(6) {
 			case 0:
-				b.SetLine(r.IntN(n), word())
+				b.PutLine(r.IntN(n), "", word(), "")
 			case 1:
 				b.InsertLines(r.IntN(n+1), word(), word())
 			case 2:
@@ -105,12 +105,12 @@ func TestTypingOnALineKeepsOneOldLine(t *testing.T) {
 	b, h := recordingBuffer("first\nsecond")
 	b.ReplaceLines(1, 2, "", "") // Enter at the end of a line: the line and a new one
 	for i := range 500 {
-		b.SetLine(2, strings.Repeat("x", i+1))
+		b.PutLine(2, "", strings.Repeat("x", i+1), "")
 	}
 	if ops := h.undo[0].ops; len(ops) != 1 {
 		t.Fatalf("500 keystrokes kept %d changes, want the one that made the lines: %+v", len(ops), ops)
 	}
-	b.SetLine(0, "elsewhere") // a line the first change did not put there
+	b.PutLine(0, "", "elsewhere", "") // a line the first change did not put there
 	if ops := h.undo[0].ops; len(ops) != 2 {
 		t.Fatalf("a change outside the lines made was folded in: %d changes", len(ops))
 	}
@@ -153,7 +153,7 @@ func TestAnEditOutsideAGroupIsUndoneAndRedoneAsWithSnapshots(t *testing.T) {
 	revFeed(c, "ddjx") // two groups: "two\nhree" before any undo
 	beforeUndo := c.Value()
 	c.doUndo() // "two\nthree"
-	c.buf.SetLine(0, "stray")
+	c.buf.PutLine(0, "", "stray", "")
 	c.edited()
 	withStray := c.Value()
 	c.doRedo()

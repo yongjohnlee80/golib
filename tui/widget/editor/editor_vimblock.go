@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/yongjohnlee80/golib/indent"
+
 	"github.com/yongjohnlee80/golib/tui"
 	txt "github.com/yongjohnlee80/golib/tui/widget/internal/text"
 )
@@ -108,12 +110,6 @@ func (l blockLine) piece() string {
 	return spaces(l.startIn) + strings.Join(l.cs[l.inFrom:max(l.inFrom, l.inTo)], "") + spaces(l.endIn)
 }
 
-// deleted is the line with the block's part taken out, a straddling cluster's outside cells left
-// as spaces.
-func (l blockLine) deleted() string {
-	return strings.Join(l.cs[:l.from], "") + spaces(l.startOut+l.endOut) + strings.Join(l.cs[l.to:], "")
-}
-
 func spaces(n int) string { return strings.Repeat(" ", max(n, 0)) }
 
 // splitAt cuts cs at cell x: a cluster straddling it becomes spaces on both sides, and a line too
@@ -187,7 +183,7 @@ func (c *EditorCore) blockRemove(v vblock) {
 	b := &c.buf
 	for ln := v.lo; ln <= v.hi; ln++ {
 		if l := v.line(b.LineClusters(ln)); l.from < l.to {
-			b.SetLine(ln, l.deleted())
+			b.PutLine(ln, strings.Join(l.cs[:l.from], ""), spaces(l.startOut)+spaces(l.endOut), strings.Join(l.cs[l.to:], ""))
 		}
 	}
 	c.blockTopLeftAfterDelete(v)
@@ -219,8 +215,8 @@ func (c *EditorCore) blockReplace(v vblock, char string) {
 			continue
 		}
 		in := min(l.width, l.rightCel) - l.leftCell
-		b.SetLine(ln, strings.Join(l.cs[:l.from], "")+spaces(l.startOut)+strings.Repeat(char, in/cw)+
-			spaces(in%cw)+spaces(l.endOut)+strings.Join(l.cs[l.to:], ""))
+		b.PutLine(ln, strings.Join(l.cs[:l.from], ""), spaces(l.startOut)+strings.Repeat(char, in/cw)+
+			spaces(in%cw)+spaces(l.endOut), strings.Join(l.cs[l.to:], ""))
 	}
 	c.blockTopLeftAfterDelete(v)
 	c.edited()
@@ -236,7 +232,7 @@ func (c *EditorCore) blockCase(v vblock, op Action) {
 		if l.inFrom >= l.inTo {
 			continue
 		}
-		b.SetLine(ln, strings.Join(l.cs[:l.inFrom], "")+f(strings.Join(l.cs[l.inFrom:l.inTo], ""))+
+		b.PutLine(ln, strings.Join(l.cs[:l.inFrom], ""), f(strings.Join(l.cs[l.inFrom:l.inTo], "")),
 			strings.Join(l.cs[l.inTo:], ""))
 	}
 	c.blockTopLeft(v)
@@ -252,7 +248,9 @@ func (c *EditorCore) blockShift(v vblock, dir, n int) {
 	c.beginGroup()
 	for ln := v.lo; ln <= v.hi; ln++ {
 		before, after := splitAt(b.LineClusters(ln), v.left, false)
-		b.SetLine(ln, before+shiftLine(after, unit, dir))
+		was := indent.Leading(after)
+		rest := after[len(was):]
+		b.PutLine(ln, before, strings.TrimSuffix(shiftLine(after, unit, dir), rest), rest)
 	}
 	c.blockTopLeft(v)
 	c.edited()
@@ -303,7 +301,7 @@ func (c *EditorCore) blockPut(e regEntry, after bool, count int) {
 				mid.WriteString(pad)
 			}
 		}
-		b.SetLine(ln, before+mid.String()+rest)
+		b.PutLine(ln, before, mid.String(), rest)
 		if i == 0 {
 			topCol = len(txt.Clusters(before))
 		}
@@ -360,7 +358,8 @@ func (c *EditorCore) blockStartInsert(v vblock, appending bool) {
 		bi.at, bi.pad = v.right, true
 		if first.width < v.right {
 			c.beginGroup() // the padding, and what is typed after it, are one step
-			b.SetLine(v.lo, b.Lines[v.lo]+spaces(v.right-first.width))
+			end := len(b.Lines[v.lo])
+			b.SpliceLine(v.lo, end, end, spaces(v.right-first.width))
 			b.Col = len(b.LineClusters(v.lo))
 			padded = true
 			c.edited()
@@ -415,14 +414,15 @@ func (c *EditorCore) blockInsertDone() {
 	for ln := bi.ln + 1; ln <= min(bi.last, len(b.Lines)-1); ln++ {
 		lcs := b.LineClusters(ln)
 		if bi.at < 0 {
-			b.SetLine(ln, b.Lines[ln]+text)
+			end := len(b.Lines[ln])
+			b.SpliceLine(ln, end, end, text)
 			continue
 		}
 		before, after := splitAt(lcs, bi.at, bi.pad)
 		if !bi.pad && blockCells(before) < bi.at {
 			continue
 		}
-		b.SetLine(ln, before+text+after)
+		b.PutLine(ln, before, text, after)
 	}
 	c.edited()
 }

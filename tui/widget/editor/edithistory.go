@@ -28,6 +28,7 @@ import (
 // changes that take the text back there.
 type textSnap struct {
 	ops     []txt.UndoOp // in the order made: applied last first
+	changes []txt.Change // the exact place of each, in the order made, none dropped (addChange)
 	ln, col int
 	rev     uint64  // the text's revision: undoing to the saved text reads as unmodified
 	marks   markSet // the marks when the group began: undo and redo bring them back
@@ -69,6 +70,31 @@ func (h *editHistory) Record(op txt.UndoOp) {
 	if n := len(h.redo); n > 0 {
 		h.redo[n-1].ops = addOp(h.redo[n-1].ops, op)
 	}
+}
+
+// RecordChange takes in where the change just recorded was made (txt.LineRecorder), as Record takes in
+// what takes it back. An undo's or a redo's one replace is not a change of the text's: restore gives the
+// group for the other way the changes it has taken back.
+func (h *editHistory) RecordChange(c txt.Change) {
+	if h.into != nil {
+		return
+	}
+	if n := len(h.undo); n > 0 {
+		h.undo[n-1].changes = addChange(h.undo[n-1].changes, c)
+	}
+	if n := len(h.redo); n > 0 {
+		h.redo[n-1].changes = addChange(h.redo[n-1].changes, c)
+	}
+}
+
+// addChange adds c to cs. A text typed on, one key after another, is one change: c is only an insert,
+// where the last one's text ends.
+func addChange(cs []txt.Change, c txt.Change) []txt.Change {
+	if n := len(cs); n > 0 && c.From == c.To && cs[n-1].From == cs[n-1].To && cs[n-1].End == c.From {
+		cs[n-1].End, cs[n-1].Rest = c.End, c.Rest
+		return cs
+	}
+	return append(cs, c)
 }
 
 // addOp adds op to ops, unless the last change already takes back every line op would: a change

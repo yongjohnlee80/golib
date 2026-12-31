@@ -77,7 +77,7 @@ func (s linesSel) yank() {
 func (s linesSel) remove() {
 	b := &s.c.buf
 	b.Anchor = nil
-	b.SetLine(s.lo, "") // the first line stays, emptied, for the paste
+	b.SpliceLine(s.lo, 0, len(b.Lines[s.lo]), "") // the first line stays, emptied, for the paste
 	b.RemoveLines(s.lo+1, s.hi+1)
 	b.Ln, b.Col = s.lo, 0
 }

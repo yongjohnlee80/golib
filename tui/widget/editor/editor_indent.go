@@ -71,6 +71,6 @@ func (c *EditorCore) alignClosing() {
 	if old == d.Prefix {
 		return
 	}
-	b.SetLine(b.Ln, d.Prefix+b.Lines[b.Ln][len(old):])
+	b.SpliceLine(b.Ln, 0, len(old), d.Prefix)
 	b.Col = max(0, b.Col+len(txt.Clusters(d.Prefix))-len(txt.Clusters(old)))
 }
