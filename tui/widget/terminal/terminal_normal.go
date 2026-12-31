@@ -154,7 +154,7 @@ var terminalNormalActions = map[string]normalAction{
 	TermUp.ID:        moving(func(n *normalState, _ *Terminal) { n.line-- }),
 	TermLineStart.ID: moving(func(n *normalState, _ *Terminal) { n.col = 0 }),
 	TermLineEnd.ID: moving(func(n *normalState, t *Terminal) {
-		n.col = max(len(lineRunes(t.lineCells(n.line)))-1, 0)
+		n.col = max(len(lineTexts(t.lineCells(n.line)))-1, 0)
 	}),
 	TermWord.ID:     moving(func(n *normalState, t *Terminal) { n.wordMotion(t, kit.WordForwardFrom, false) }),
 	TermWordBack.ID: moving(func(n *normalState, t *Terminal) { n.wordMotion(t, kit.WordBackFrom, false) }),
@@ -264,14 +264,13 @@ func (n *normalState) searchKey(t *Terminal, k tui.KeyEvent) bool {
 // search moves the cursor to the next match of q, wrapping around.
 func (n *normalState) search(t *Terminal, q string, backward bool) {
 	count := t.lineCount()
-	needle := []rune(q)
 	for i := 0; i <= count; i++ {
 		line := n.line + i
 		if backward {
 			line = n.line - i
 		}
 		line = ((line % count) + count) % count
-		cols := matchCols(lineRunes(t.lineCells(line)), needle)
+		cols := matchCols(t.texts(line), q)
 		if backward {
 			for j := len(cols) - 1; j >= 0; j-- {
 				if i > 0 || cols[j] < n.col {
@@ -293,48 +292,62 @@ func (n *normalState) search(t *Terminal, q string, backward bool) {
 	}
 }
 
-// matchCols are the cell columns where needle starts in cells.
-func matchCols(cells []rune, needle []rune) []int {
+// matchCols are the cell columns where needle starts in cells (lineTexts). It may end
+// inside a cell's cluster: an e finds an é written as two.
+func matchCols(cells []string, needle string) []int {
 	var out []int
-	for i := 0; i+len(needle) <= len(cells); i++ {
-		if string(cells[i:i+len(needle)]) == string(needle) {
+	for i := range cells {
+		if cells[i] != "" && startsWith(cells[i:], needle) {
 			out = append(out, i)
 		}
 	}
 	return out
 }
 
-// lineRunes is a line's text, one rune per cell (a wide cluster's
-// continuation is a NUL, a blank a space), trailing blanks trimmed.
-func lineRunes(cells []vt.Cell) []rune {
-	out := make([]rune, len(cells))
+// startsWith reports whether the cells' text begins with needle.
+func startsWith(cells []string, needle string) bool {
+	for _, c := range cells {
+		if strings.HasPrefix(c, needle) {
+			return true
+		}
+		if !strings.HasPrefix(needle, c) {
+			return false
+		}
+		needle = needle[len(c):]
+	}
+	return needle == ""
+}
+
+// lineTexts is a line's text, a cluster to each cell, whole (a wide one's
+// continuation is empty, a blank a space), trailing blanks trimmed.
+func lineTexts(cells []vt.Cell) []string {
+	out := make([]string, len(cells))
 	for i, c := range cells {
 		switch {
 		case c.Width == 0:
-			out[i] = 0
 		case c.Content == "":
-			out[i] = ' '
+			out[i] = " "
 		default:
-			out[i] = []rune(c.Content)[0]
+			out[i] = c.Content
 		}
 	}
 	n := len(out)
-	for n > 0 && out[n-1] == ' ' {
+	for n > 0 && out[n-1] == " " {
 		n--
 	}
 	return out[:n]
 }
 
-// cellLines is what a normal-mode selection reads: the lines, each line's runes, and whether a line
-// continues on the next. Terminal is one; a fake is a test's. (The word motions read terminalWords.)
+// cellLines is what a normal-mode selection reads: the lines, each line's text by cell, and whether
+// a line continues on the next. Terminal is one; a fake is a test's. (The word motions read terminalWords.)
 type cellLines interface {
 	lineCount() int
-	runes(i int) []rune
+	texts(i int) []string
 	wrapped(i int) bool
 }
 
-// runes is line i's runes, as a selection reads them (cellLines).
-func (t *Terminal) runes(i int) []rune { return lineRunes(t.lineCells(i)) }
+// texts is line i's text by cell, as a selection reads it (cellLines).
+func (t *Terminal) texts(i int) []string { return lineTexts(t.lineCells(i)) }
 
 // terminalWords is a Terminal's lines as the word motions read them (kit.WordText): each line's
 // grapheme clusters, a wide cluster once, the trailing blanks gone. w, b, e and ge then mean in
@@ -445,20 +458,18 @@ func (n *normalState) selection(t cellLines) string {
 	l0, c0, l1, c1 := n.span()
 	var b strings.Builder
 	for line := l0; line <= l1; line++ {
-		rs := t.runes(line)
-		from, to := 0, len(rs)
+		cells := t.texts(line)
+		from, to := 0, len(cells)
 		if n.visual == visualChar {
 			if line == l0 {
-				from = min(c0, len(rs))
+				from = min(c0, len(cells))
 			}
 			if line == l1 {
-				to = min(c1+1, len(rs))
+				to = min(c1+1, len(cells))
 			}
 		}
-		for _, r := range rs[from:to] {
-			if r != 0 {
-				b.WriteRune(r)
-			}
+		for _, c := range cells[from:to] {
+			b.WriteString(c)
 		}
 		if line < l1 && !t.wrapped(line) {
 			b.WriteByte('\n')
