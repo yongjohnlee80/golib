@@ -134,6 +134,11 @@ func TestCtrlZIsAKey(t *testing.T) {
 	c.says("ready1.")
 	c.types("\x1a")
 	c.says(fmt.Sprintf("key(%x%v).", 'z', true))
+	for _, key := range []string{"32;57;0", "32;57;32", "50;3;0"} { // Ctrl+Space, as terminals say it, and Ctrl+2: both NUL
+		c.types("\x1b[" + key + ";1;8;1_\x1b[" + key + ";0;8;1_")
+		c.says(fmt.Sprintf("key(%x%v).", ' ', true))
+		c.all.Reset()
+	}
 	c.types("한")
 	c.says(fmt.Sprintf("key(한%x", '한'))
 	c.types("😀")
@@ -169,14 +174,15 @@ func TestTheRecordsCharacters(t *testing.T) {
 		{kind: keyEvent, down: down, vk: 0x32},   // 2, which types nothing here without Ctrl
 		{kind: keyEvent, vk: vkMenu, char: 'é'},  // Alt+0233, as Alt is let go
 		{kind: keyEvent, down: down, repeat: 3, char: '-'},
-		{kind: keyEvent, down: down, vk: 0x32, control: 0x0008}, // NUL
+		{kind: keyEvent, down: down, vk: 0x32, control: 0x0008},    // NUL
+		{kind: keyEvent, down: down, vk: vkSpace, control: 0x0004}, // Ctrl+Space as the keyboard has it
 		{kind: keyEvent, down: down, char: 0xd83d},
 	})
-	if got, want := string(c.left), "aé---\x00"; got != want {
+	if got, want := string(c.left), "aé---\x00\x00"; got != want {
 		t.Errorf("read %q, want %q", got, want)
 	}
 	c.take([]inputRecord{{kind: keyEvent, down: down, char: 0xde00}, {kind: keyEvent, down: down, char: 0xde00}, {kind: keyEvent, down: down, char: 0xd83d}, {kind: keyEvent, down: down, char: 'b'}})
-	if got, want := string(c.left), "aé---\x00😀\ufffd\ufffdb"; got != want {
+	if got, want := string(c.left), "aé---\x00\x00😀\ufffd\ufffdb"; got != want {
 		t.Errorf("read %q, want %q", got, want)
 	}
 }

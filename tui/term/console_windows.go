@@ -33,7 +33,8 @@ const (
 	waitTimeout = 0x00000102
 
 	keyEvent = 0x0001 // INPUT_RECORD's EventType for a key
-	vkMenu   = 0x12   // Alt: the character of an Alt+numpad code comes as it is let go
+	vkSpace  = 0x20
+	vkMenu   = 0x12 // Alt: the character of an Alt+numpad code comes as it is let go
 
 	consoleWait  = 100 // ms between two looks at done
 	recordsAtime = 256
@@ -67,7 +68,8 @@ func ttyReader(f *os.File, done <-chan struct{}) io.Reader {
 }
 
 // Read waits for console input with a bounded wait, re-checking done between waits, and hands on the
-// characters that came.
+// characters that came. What was read before Stop is this program's, and goes with it: the next program has
+// what was not.
 func (c *consoleInput) Read(p []byte) (int, error) {
 	for {
 		select {
@@ -111,7 +113,9 @@ func (c *consoleInput) take(rs []inputRecord) {
 	}
 }
 
-// types is whether r carries a character. NUL is a character too: of the key that types it, or of none.
+// types is whether r carries a character. NUL is one too. The console gives it for Ctrl+Space, Ctrl+2 and
+// Ctrl+@ alike, as the key that types NUL on this keyboard (2 on a US one) with Ctrl, seen in Windows
+// Terminal and in the console's own window. Ctrl+Space as the keyboard has it is taken too.
 func (c *consoleInput) types(r inputRecord) bool {
 	switch {
 	case r.down == 0:
@@ -124,7 +128,7 @@ func (c *consoleInput) types(r inputRecord) bool {
 		c.nul = uint16(k)
 	}
 	const ctrl = 0x0008 | 0x0004 // the right one, the left one
-	return r.vk == 0 || r.vk == c.nul&0xff && r.control&ctrl != 0
+	return r.vk == 0 || (r.vk == c.nul&0xff || r.vk == vkSpace) && r.control&ctrl != 0
 }
 
 // add is one UTF-16 unit more. A half that finds no other is U+FFFD.
