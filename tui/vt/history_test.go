@@ -140,3 +140,66 @@ func TestText(t *testing.T) {
 		}
 	}
 }
+
+// TestAChangeOfSizeInTheMiddleOfFastOutput: with a full scrollback, at any byte, in the
+// middle of sequences and characters too. Every line that is still there is whole, and
+// they are in order with none missing.
+func TestAChangeOfSizeInTheMiddleOfFastOutput(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	const most = 400
+	s := New(10, 60, WithScrollback(most))
+	text := func(i int) string { return fmt.Sprintf("%06d 日本語 e\u0301 👩‍💻 the end of %d", i, i) }
+	var out []byte
+	for i := range 6000 {
+		out = fmt.Appendf(out, "\x1b[3%dm%s\x1b[0m\r\n", i%8, text(i))
+	}
+	sizes := 0
+	for len(out) > 0 {
+		n := min(1+r.Intn(4000), len(out))
+		s.Write(out[:n])
+		out = out[n:]
+		if s.Scrollback() == most || sizes > 0 {
+			s.Resize(2+r.Intn(30), 20+r.Intn(100))
+			sizes++
+		}
+	}
+	if sizes < 50 {
+		t.Fatalf("only %d changes of size", sizes)
+	}
+	var lines []string
+	whole := false // the first may have lost its beginning over the top
+	rows, _ := s.Size()
+	for i := range s.Scrollback() + rows {
+		cells, wrapped := s.Line(i), s.LineWrapped(i)
+		if k := i - s.Scrollback(); k >= 0 {
+			cells, wrapped = s.pri.lines[k].cells, s.Wrapped(k)
+		}
+		if !whole {
+			lines = append(lines, "")
+		}
+		for _, c := range cells {
+			if c.Content == "" && c.Width == 1 {
+				continue
+			}
+			lines[len(lines)-1] += c.Content
+		}
+		whole = wrapped
+	}
+	last := -1
+	for k, l := range lines[1:] {
+		if l == "" {
+			continue
+		}
+		var i int
+		if _, err := fmt.Sscanf(l, "%06d", &i); err != nil || l != text(i) {
+			t.Fatalf("line %d is %q, %v", k, l, err)
+		}
+		if last >= 0 && i != last+1 {
+			t.Fatalf("after %d comes %d", last, i)
+		}
+		last = i
+	}
+	if last != 5999 {
+		t.Errorf("the last line is %d", last)
+	}
+}
