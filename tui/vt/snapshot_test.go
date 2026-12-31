@@ -54,8 +54,8 @@ func differ(a, b *Screen) string {
 	}
 	for what, p := range bufs {
 		for i := range p[0].lines {
-			// Nothing can be told of the last row's continuing: there is no row after it.
-			if d := row(what, i, p[0].lines[i], p[1].lines[i], i == a.rows-1, p[0] == a.buf && a.cur.wrapNext && i == a.cur.row || p[0].hasSaved && p[0].saved.wrapNext && i == min(p[0].saved.row, a.rows-1)); d != "" {
+			// Of one or two rows alone, nothing tells that the last continues.
+			if d := row(what, i, p[0].lines[i], p[1].lines[i], i == a.rows-1 && (a.rows == 1 || a.rows == 2 && p[0] == &a.pri), p[0] == a.buf && a.cur.wrapNext && i == a.cur.row || p[0].hasSaved && p[0].saved.wrapNext && i == min(p[0].saved.row, a.rows-1)); d != "" {
 				return d
 			}
 		}
@@ -175,9 +175,11 @@ func TestSnapshotOfAnything(t *testing.T) {
 		if !s.last.ok {
 			s.lastGraphic = "" // a change of size forgets where it stands, and REP alone still knows it
 		}
-		// What it leaves out: that the last row once continued in one that is gone.
+		// What it leaves out: of one or two rows, that the last once continued in one that is gone.
 		for _, b := range []*buffer{&s.pri, &s.alt} {
-			b.lines[rows-1].wrapped, b.lines[rows-1].pad = false, false
+			if rows == 1 || rows == 2 && b == &s.pri {
+				b.lines[rows-1].wrapped, b.lines[rows-1].pad = false, false
+			}
 		}
 		// And the alternate screen as it was left, while the primary is shown.
 		if s.buf == &s.pri {
