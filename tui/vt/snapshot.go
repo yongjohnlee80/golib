@@ -17,8 +17,13 @@ import (
 // It is taken between two sequences (Settled): in the middle of one, the rest of
 // it would reach the new screen without its beginning. What is not on the screen
 // it shows is left out: the alternate screen as it was left (its content, its
-// saved cursor, its keyboard flags) while the primary is shown, what REP would
-// repeat, and that the last row was continued by one that is gone.
+// saved cursor, its keyboard flags) while the primary is shown, that the last
+// row was continued by one that is gone, and what REP would repeat right after a
+// change of size.
+//
+// Two cells come back a little different, and would be copied so: an erased one
+// under a cursor that waits to wrap is a space, and a character that a selector
+// made wide, left narrow by a change of size, loses its selector.
 func (s *Screen) Snapshot() []byte {
 	w := &snapshot{s: s}
 	pri := append(s.hist.all(), s.pri.lines...)
@@ -246,18 +251,45 @@ func (w *snapshot) state() {
 	if !m.CursorVisible {
 		w.f("\x1b[?25l")
 	}
-	w.cursor(s.cur, s.buf)
-	if !m.Autowrap {
-		w.f("\x1b[?7l")
+	// Those that change what printing does come after the last cell is drawn.
+	late := func() {
+		if !m.Autowrap {
+			w.f("\x1b[?7l")
+		}
+		if m.Insert {
+			w.f("\x1b[4h")
+		}
+		if m.NewLine {
+			w.f("\x1b[20h")
+		}
+		set(2026, m.Synchronized)
 	}
-	// Those that change what printing does come last.
-	if m.Insert {
-		w.f("\x1b[4h")
+	if !w.again(late) {
+		w.cursor(s.cur, s.buf)
+		late()
 	}
-	if m.NewLine {
-		w.f("\x1b[20h")
+}
+
+// again ends the snapshot by printing the last character once more, where the program
+// has just printed one: what it writes next may join it (an accent, the rest of an
+// emoji), or repeat it. Nothing can follow that. It reports whether it did.
+func (w *snapshot) again(late func()) bool {
+	s := w.s
+	if !s.last.ok || s.cur.origin && (s.last.row < s.top || s.last.row > s.bot) {
+		return false
 	}
-	set(2026, m.Synchronized)
+	cell := s.buf.lines[s.last.row].cells[s.last.col]
+	at := s.cur
+	at.row, at.col, at.wrapNext = s.last.row, s.last.col, false
+	w.cursor(at, s.buf)
+	late()
+	if s.modes.Insert {
+		// Printing makes room again, for the first code point: a selector that widens it takes the next cell.
+		_, n := utf8.DecodeRuneInString(cell.Content)
+		w.f("\x1b[%dP", grapheme.ClusterWidth(cell.Content[:n], false))
+	}
+	w.print(cell, s.last.col == s.cols-1)
+	return true
 }
 
 // tabs sets the stops that are not the usual ones.

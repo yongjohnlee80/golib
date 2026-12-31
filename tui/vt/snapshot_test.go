@@ -79,6 +79,8 @@ func differ(a, b *Screen) string {
 		return fmt.Sprintf("title %q %q, shape %v %v", a.title, b.title, a.shape, b.shape)
 	case !reflect.DeepEqual(a.tabs, b.tabs):
 		return fmt.Sprintf("tabs %v, %v", a.tabs, b.tabs)
+	case a.last.ok != b.last.ok || a.last.ok && a.last != b.last || a.last.ok && a.lastGraphic != b.lastGraphic:
+		return fmt.Sprintf("last %+v %q, %+v %q", a.last, a.lastGraphic, b.last, b.lastGraphic)
 	case !b.Settled():
 		return "the snapshot ends in the middle of a sequence"
 	}
@@ -221,6 +223,9 @@ func TestSnapshotOfAnything(t *testing.T) {
 		if at := &s.buf.lines[s.cur.row].cells[cols-1]; s.cur.wrapNext && *at == blank(at.BG) {
 			at.Content = " " // the space under a waiting cursor (differ)
 		}
+		if !s.last.ok {
+			s.lastGraphic = "" // a change of size forgets where it stands, and REP alone still knows it
+		}
 		// What it leaves out: that the last row once continued in one that is gone.
 		for _, b := range []*buffer{&s.pri, &s.alt} {
 			b.lines[rows-1].wrapped, b.lines[rows-1].pad = false, false
@@ -229,8 +234,7 @@ func TestSnapshotOfAnything(t *testing.T) {
 		if s.buf == &s.pri {
 			s.alt = buffer{lines: s.blankLines(rows, styleNone)}
 		}
-		// A repeat, and a mark that joins what stood before the snapshot, are what it leaves out.
-		after := "\x1b[m" + program(r, 30, rows, cols)
+		after := []string{"", "\u0301", "\u200d💻", "🇷", "\ufe0f", "\x1b[3b"}[r.Intn(6)] + program(r, 30, rows, cols)
 		s.Write([]byte(after))
 		c.Write([]byte(after))
 		if d := differ(s, c); d != "" {
@@ -271,4 +275,33 @@ func BenchmarkSnapshot(b *testing.B) {
 			New(50, 200).Write(snap)
 		}
 	})
+}
+
+// TestSnapshotInTheMiddleOfACharacter: what comes next joins what was printed last, at
+// every place in clusters of several code points, in insert mode, at the right edge and
+// under a colour; and REP repeats it.
+func TestSnapshotInTheMiddleOfACharacter(t *testing.T) {
+	for _, set := range []string{"", "\x1b[4h", "\x1b[?7l", "\x1b[1;31;44m", "\x1b[2;4r\x1b[?6h\x1b[2;3H", "\x1b[?1049h"} {
+		for _, line := range []string{"e\u0301x\u0308\u0323", "👩‍💻👩‍👩‍👧", "🇰🇷🇰🇷", "한❤\ufe0f한", "ab\x1b[3b", "\x1b(0qx\x1b[2b"} {
+			for _, col := range []int{1, 5, 6, 7, 8} {
+				in := []rune("tail here\r" + set + fmt.Sprintf("\x1b[%dG", col) + line)
+				for i := range in {
+					whole, s := New(5, 8), New(5, 8)
+					whole.Write([]byte(string(in)))
+					s.Write([]byte(string(in[:i])))
+					if !s.Settled() {
+						continue
+					}
+					c := drawn(s)
+					if d := differ(s, c); d != "" {
+						t.Fatalf("%q at %d: %s", string(in), i, d)
+					}
+					c.Write([]byte(string(in[i:])))
+					if d := differ(whole, c); d != "" {
+						t.Fatalf("%q cut at %d: %s", string(in), i, d)
+					}
+				}
+			}
+		}
+	}
 }
