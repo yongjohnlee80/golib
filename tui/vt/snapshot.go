@@ -36,7 +36,7 @@ func (s *Screen) Snapshot() []byte {
 		w.saved(&s.alt)
 	}
 	w.state()
-	return append(w.out, s.begun...)
+	return append(w.out, s.p.Begun()...)
 }
 
 // snapshot writes a Screen out. pen is the pen the reader has by now.

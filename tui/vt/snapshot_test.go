@@ -81,8 +81,8 @@ func differ(a, b *Screen) string {
 		return fmt.Sprintf("tabs %v, %v", a.tabs, b.tabs)
 	case a.last.ok != b.last.ok || a.last.ok && a.last != b.last || a.last.ok && a.lastGraphic != b.lastGraphic:
 		return fmt.Sprintf("last %+v %q, %+v %q", a.last, a.lastGraphic, b.last, b.lastGraphic)
-	case string(a.begun) != string(b.begun):
-		return fmt.Sprintf("in the middle of %q, %q", a.begun, b.begun)
+	case string(a.p.Begun()) != string(b.p.Begun()):
+		return fmt.Sprintf("in the middle of %.200q, %.200q", a.p.Begun(), b.p.Begun())
 	}
 	return ""
 }
@@ -216,7 +216,7 @@ func BenchmarkSnapshot(b *testing.B) {
 // abandoned, and in a string longer than is kept.
 func TestSnapshotAfterEveryByte(t *testing.T) {
 	in := "a\x1b[1;31mb한\x1b]2;a title 日\x07c\x1b]2;another\x1b\\e\u0301\x1b[?2004h\x1b(0q\x1bPdcs\x1b\\x\xc2\x9b32mz\x1b[4;5Hend\x18k\x1b[3\x1b[34mm\x1b[3\n2mn\x1b[\r7;\bmo" +
-		"\x1b]2;" + strings.Repeat("long ", 3000) + "\x1b\\after"
+		"\x1b]2;" + strings.Repeat("long ", 3000) + "\x1b\\after\x1b[" + strings.Repeat("0", 9000) + "31mred\x1b[" + strings.Repeat("1;", 40) + "2mbold"
 	whole := New(5, 20)
 	whole.Write([]byte(in))
 	for i := range len(in) {

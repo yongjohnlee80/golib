@@ -96,10 +96,6 @@ type Screen struct {
 	title string
 	hist  history
 	gone  []line // scrollUp's own, kept for its room
-
-	// begun are the bytes of the sequence or the character that Write is in the middle of,
-	// for Snapshot.
-	begun []byte
 	reply func([]byte)
 
 	// last is the cell the previous print wrote, while nothing has moved
@@ -161,24 +157,11 @@ func (s *Screen) blankLines(n int, bg style.Color) []line {
 	return ls
 }
 
-// maxBegun bounds begun: past it a string is only passed over until it ends, whatever is
-// in it, except a clipboard's, which this screen drops.
-const maxBegun = 8 << 10
-
 // Write feeds the program's output to the screen. It always consumes all of
 // p; sequences split across writes decode as if contiguous.
 func (s *Screen) Write(p []byte) (int, error) {
 	for _, b := range p {
 		s.p.Feed(b, s.emit)
-		switch {
-		case s.p.Ground():
-			s.begun = s.begun[:0]
-		case b == 0x1B: // what was before it is over, or abandoned
-			s.begun = append(s.begun[:0], b)
-		case b < 0x20: // in the middle of a sequence a control is obeyed at once, and is no part of it
-		case len(s.begun) < maxBegun:
-			s.begun = append(s.begun, b)
-		}
 	}
 	return len(p), nil
 }
