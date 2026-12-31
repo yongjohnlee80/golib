@@ -220,9 +220,7 @@ func TestASaveViewsNameIsTheFileNamed(t *testing.T) {
 	for _, r := range want {
 		h.inject(key(r))
 	}
-	h.settle()
-	h.onLoop(func() { ok, sel = b.Confirm(), b.Selected() })
-	if !ok || sel != want {
+	if !h.eventually(func() bool { h.onLoop(func() { ok, sel = b.Confirm(), b.Selected() }); return ok && sel == want }) {
 		t.Fatalf("named %s: Confirm %v, Selected %q", want, ok, sel)
 	}
 }
