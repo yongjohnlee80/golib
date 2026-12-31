@@ -79,6 +79,7 @@ type Editor struct {
 
 	wrap      core.WrapMode // WrapNone (the default) or WrapSoft: the Raw view's long lines
 	numbers   bool          // a gutter of line numbers at the left
+	signs     bool          // a column of signs left of them (SetSignColumn)
 	numberCol style.Color   // the numbers' colour (SetLineNumberColor); muted otherwise
 	numberSet bool
 	ruler     int         // a guide at this column, 1-based, in the Raw view; 0 for none
@@ -227,6 +228,10 @@ func (e *Editor) Panel() *Panel { return e.panel }
 
 // Init initializes the Editor's panel hierarchy.
 func (e *Editor) Init(ctx *tui.Context) { e.panel.Init(ctx) }
+
+// Context is the Context the Editor is mounted under, nil before: a popup or a menu may open over it
+// (core.ContextOwner), at a place in its own frame (PlaceRect).
+func (e *Editor) Context() *tui.Context { return e.panel.ctx }
 
 // Layout measures and positions the Editor within the given constraints.
 func (e *Editor) Layout(c tui.Constraints) tui.Size { return e.panel.Layout(c) }
@@ -453,14 +458,18 @@ func (e *Editor) SetLineNumbers(v bool) {
 // LineNumbers reports whether the gutter shows.
 func (e *Editor) LineNumbers() bool { return e.numbers }
 
-// GutterWidth is the columns the line numbers take, the gap after them included, as the tui
-// Editor counts them: the widest number, four digits at least, and two blank columns; 0 while
-// they are hidden.
+// GutterWidth is the columns the signs and the line numbers take, the gaps after them included, as the
+// tui Editor counts them: two and a gap of one for the signs; the widest number, four digits at least, and
+// two blank columns. 0 while both are hidden.
 func (e *Editor) GutterWidth() int {
-	if !e.numbers {
-		return 0
+	w := 0
+	if e.signs {
+		w = signCells
 	}
-	return max(len(strconv.Itoa(e.core.LineCount())), 4) + gutterGap
+	if e.numbers {
+		w += max(len(strconv.Itoa(e.core.LineCount())), 4) + gutterGap
+	}
+	return w
 }
 
 // gutterGap is the blank columns between the line numbers and the text.
