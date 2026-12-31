@@ -73,8 +73,10 @@ type Doc struct {
 	UndoRec LineRecorder
 	// Changed, when set, is told the exact place of every change the line primitives make, once it is
 	// made: what moves with the text byte by byte (an editor's marks). SetValue tells none: it is a new
-	// document (Log's reset).
+	// document, and Renewed hears of it.
 	Changed func(Change)
+	// Renewed, when set, is told of a SetValue.
+	Renewed func()
 }
 
 // Place is an exact place in a text: a byte of a line.
@@ -85,24 +87,28 @@ func (p Place) Less(q Place) bool { return p.Line < q.Line || p.Line == q.Line &
 
 // Change is one change to the text, exactly: the bytes [From, To) became the bytes [From, End). To is a
 // place in the text before it, End in the text after. The text before and after does not say this: the
-// first or the last a deleted from aaaa leaves the same. Rest is how much of To's line comes after To, and
-// so of End's line after End: with none, nothing is left of a line that To is on.
+// first or the last a deleted from aaaa leaves the same.
 type Change struct {
 	From, To, End Place
-	Rest          int
+	// Below says the change is of whole lines at the text's end, taken out or put in after From's line,
+	// which is as it was: From is that line's end, since the break between goes and comes with them. (The
+	// same bytes, from an empty line, may also be of that line.)
+	Below bool
 }
 
 // Inverse is the change that takes c back.
-func (c Change) Inverse() Change { return Change{From: c.From, To: c.End, End: c.To, Rest: c.Rest} }
+func (c Change) Inverse() Change { return Change{From: c.From, To: c.End, End: c.To, Below: c.Below} }
 
 // tell says where a change was made: to undo, which keeps it whether or not anything moves with the text
 // now, since something may by the time it is undone, and to what does.
-func tell(t *Doc, c Change) {
-	if r := recorder(t); r != nil {
-		r.RecordChange(c)
-	}
-	if t.Changed != nil {
-		t.Changed(c)
+func tell(t *Doc, cs ...Change) {
+	for _, c := range cs {
+		if r := recorder(t); r != nil {
+			r.RecordChange(c)
+		}
+		if t.Changed != nil {
+			t.Changed(c)
+		}
 	}
 }
 
@@ -112,21 +118,33 @@ func lineEnd(t *Doc, ln int) Place {
 	return Place{ln, len(t.Lines[ln])}
 }
 
-// whole is the change that lines [lo, hi) of t, as it is now, are about to be n lines, the last of them
-// lastLen bytes long: from the start of the first to the start of the line after the last. With no line
-// after it, the break before the first goes with them, or the end of the text is where it ends.
-func whole(t *Doc, lo, hi, n, lastLen int) Change {
+// whole are the changes that lines [lo, hi) of t, as it is now, are about to be n lines, the last of them
+// lastLen bytes long: from the start of the first to the start of the line after the last, or, with no
+// line after it, from the end of the line before (Below). Every line taken out leaves one, empty: the lines
+// below the first go, and then its text.
+func whole(t *Doc, lo, hi, n, lastLen int) []Change {
 	switch {
 	case hi < len(t.Lines):
-		return Change{Place{lo, 0}, Place{hi, 0}, Place{lo + n, 0}, len(t.Lines[hi])}
-	case n > 0 && lo < len(t.Lines): // the last lines, other lines in their place
-		return Change{Place{lo, 0}, lineEnd(t, hi-1), Place{lo + n - 1, lastLen}, 0}
-	case n > 0: // after the last line
-		return Change{lineEnd(t, lo-1), lineEnd(t, lo-1), Place{lo + n - 1, lastLen}, 0}
-	case lo > 0: // the last lines go, and the break before them
-		return Change{lineEnd(t, lo-1), lineEnd(t, hi-1), lineEnd(t, lo-1), 0}
+		return []Change{{From: Place{lo, 0}, To: Place{hi, 0}, End: Place{lo + n, 0}}}
+	case lo > 0:
+		at := lineEnd(t, lo-1)
+		c := Change{From: at, To: at, End: at, Below: true}
+		if hi > lo {
+			c.To = lineEnd(t, hi-1)
+		}
+		if n > 0 {
+			c.End = Place{lo + n - 1, lastLen}
+		}
+		return []Change{c}
+	case n > 0:
+		return []Change{{To: lineEnd(t, hi-1), End: Place{n - 1, lastLen}}}
 	}
-	return Change{Place{}, lineEnd(t, hi-1), Place{}, 0} // every line: one empty line is left
+	first := lineEnd(t, 0)
+	text := Change{To: first}
+	if hi == 1 {
+		return []Change{text}
+	}
+	return []Change{{From: first, To: lineEnd(t, hi-1), End: first, Below: true}, text}
 }
 
 // LineRecorder keeps what takes a document's line changes back: an editHistory.
@@ -242,7 +260,7 @@ func (b *Buffer) SpliceLine(ln, from, to int, s string) {
 	}
 	b.Lines[ln] = old[:from] + s + old[to:]
 	touchFrom(&b.ChangedFrom, ln)
-	tell(b.Doc, Change{Place{ln, from}, Place{ln, to}, Place{ln, from + len(s)}, len(old) - to})
+	tell(b.Doc, Change{From: Place{ln, from}, To: Place{ln, to}, End: Place{ln, from + len(s)}})
 }
 
 // PutLine makes line ln before+mid+after, where before and after are what is left of its text on either
@@ -268,11 +286,11 @@ func (b *Buffer) InsertLines(at int, ls ...string) {
 	if len(ls) == 0 {
 		return
 	}
-	c := whole(b.Doc, at, at, len(ls), len(ls[len(ls)-1]))
+	cs := whole(b.Doc, at, at, len(ls), len(ls[len(ls)-1]))
 	b.Lines = slices.Insert(b.Lines, at, ls...)
 	touchFrom(&b.ChangedFrom, at)
 	b.Log.splice(at, 0, len(ls))
-	tell(b.Doc, c)
+	tell(b.Doc, cs...)
 }
 
 // RemoveLines removes lines [lo, hi). Removing every line leaves one empty line, a document's least.
@@ -287,18 +305,18 @@ func (b *Buffer) RemoveLines(lo, hi int) {
 	if hi <= lo {
 		return
 	}
-	c := whole(b.Doc, lo, hi, 0, 0)
+	cs := whole(b.Doc, lo, hi, 0, 0)
 	if lo == 0 && hi >= len(b.Lines) {
 		b.Lines = []string{""}
 		touchFrom(&b.ChangedFrom, 0)
 		b.Log.splice(0, hi, 1)
-		tell(b.Doc, c)
+		tell(b.Doc, cs...)
 		return
 	}
 	b.Lines = slices.Delete(b.Lines, lo, hi)
 	touchFrom(&b.ChangedFrom, lo)
 	b.Log.splice(lo, hi-lo, 0)
-	tell(b.Doc, c)
+	tell(b.Doc, cs...)
 }
 
 // ReplaceLines puts ls in place of lines [lo, hi).
@@ -313,11 +331,11 @@ func (b *Buffer) ReplaceLines(lo, hi int, ls ...string) {
 	if len(ls) > 0 {
 		last = len(ls[len(ls)-1])
 	}
-	c := whole(b.Doc, lo, hi, len(ls), last)
+	cs := whole(b.Doc, lo, hi, len(ls), last)
 	b.Lines = slices.Replace(b.Lines, lo, hi, ls...)
 	touchFrom(&b.ChangedFrom, lo)
 	b.Log.splice(lo, hi-lo, len(ls))
-	tell(b.Doc, c)
+	tell(b.Doc, cs...)
 }
 
 // Pos is a place in a text: line ln, cluster column col.
@@ -355,7 +373,9 @@ func (b *Buffer) SetValue(s string) {
 	ls := strings.Split(s, "\n")
 	if r := recorder(b.Doc); r != nil {
 		r.Record(UndoOp{Lo: 0, N: len(ls), Old: slices.Clone(b.Lines)})
-		r.RecordChange(whole(b.Doc, 0, len(b.Lines), len(ls), len(ls[len(ls)-1]))) // for its undo; nobody else is told
+		for _, c := range whole(b.Doc, 0, len(b.Lines), len(ls), len(ls[len(ls)-1])) {
+			r.RecordChange(c) // for its undo; nobody else is told
+		}
 	}
 	b.Lines = ls
 	touchFrom(&b.ChangedFrom, 0)
@@ -364,6 +384,9 @@ func (b *Buffer) SetValue(s string) {
 	b.Col = len(Clusters(b.Lines[b.Ln]))
 	b.Anchor = nil
 	b.Desired = -1
+	if b.Renewed != nil {
+		b.Renewed()
+	}
 }
 
 // LineClusters returns the clusters of line i.
@@ -410,7 +433,7 @@ func (b *Buffer) DeleteRegion(lo, hi Pos) {
 	head, tail := strings.Join(first, ""), strings.Join(last, "")
 	joined := head + tail
 	at := Place{lo.Ln, len(head)}
-	c := Change{at, Place{hi.Ln, len(b.Lines[hi.Ln]) - len(tail)}, at, len(tail)}
+	c := Change{From: at, To: Place{hi.Ln, len(b.Lines[hi.Ln]) - len(tail)}, End: at}
 	touchFrom(&b.ChangedFrom, lo.Ln)
 	if hi.Ln > lo.Ln { // the last line joins the first: its marks move onto it, then the rest go
 		b.Log.Move(hi.Ln, hi.Col, lo.Ln, lo.Col, true)
@@ -463,7 +486,7 @@ func (b *Buffer) InsertText(text string) {
 	if len(parts) == 1 {
 		end.Byte += len(head)
 	}
-	defer tell(b.Doc, Change{from, from, end, len(tail)})
+	defer tell(b.Doc, Change{From: from, To: from, End: end})
 	if len(parts) == 1 {
 		b.Lines[b.Ln] = head + parts[0] + tail
 		// The inserted text may COMBINE with the cluster before the cursor.

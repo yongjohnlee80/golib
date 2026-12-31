@@ -88,10 +88,10 @@ func (h *editHistory) RecordChange(c txt.Change) {
 }
 
 // addChange adds c to cs. A text typed on, one key after another, is one change: c is only an insert,
-// where the last one's text ends.
+// where the last one's text ends, and not of lines below it.
 func addChange(cs []txt.Change, c txt.Change) []txt.Change {
-	if n := len(cs); n > 0 && c.From == c.To && cs[n-1].From == cs[n-1].To && cs[n-1].End == c.From {
-		cs[n-1].End, cs[n-1].Rest = c.End, c.Rest
+	if n := len(cs); n > 0 && !c.Below && c.From == c.To && cs[n-1].From == cs[n-1].To && cs[n-1].End == c.From {
+		cs[n-1].End = c.End
 		return cs
 	}
 	return append(cs, c)

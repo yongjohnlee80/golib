@@ -24,7 +24,7 @@ func feedKeys(c *EditorCore, s string) {
 }
 
 // shape is a text as its lines' lengths: what a change's places can be applied to without its text.
-// A line put in whole is of anyLen, which the change does not say, until a change in it does.
+// A line put in whole is of anyLen, which the change does not say.
 type shape []int
 
 const anyLen = -1
@@ -43,11 +43,13 @@ func (s shape) apply(c txt.Change) (shape, string) {
 	if c.To.Less(c.From) || c.End.Less(c.From) || !in(c.From) || !in(c.To) {
 		return s, "it is not in the text"
 	}
-	if n := s[c.To.Line]; n != anyLen && n-c.To.Byte != c.Rest {
-		return s, "what it says is left of the line is not"
-	}
 	put := slices.Repeat(shape{anyLen}, c.End.Line-c.From.Line+1)
-	put[len(put)-1] = c.End.Byte + c.Rest
+	if n := s[c.To.Line]; n != anyLen {
+		put[len(put)-1] = c.End.Byte + n - c.To.Byte
+	}
+	if c.Below && (c.From.Byte != s[c.From.Line] && s[c.From.Line] != anyLen || max(c.To.Line, c.End.Line) == c.From.Line) {
+		return s, "it is not of the lines below"
+	}
 	return slices.Concat(s[:c.From.Line], put, s[c.To.Line+1:]), ""
 }
 
@@ -60,13 +62,13 @@ func TestEveryKeysChangesMakeItsText(t *testing.T) {
 		"\x16jld", "\x16jlIx\x1b", "\x16jlAy\x1b", "\x16j$Az\x1b", "\x16jlrw", "\x16jl~", "\x16jl>", "\x16jly", "u", "u", "u", "\x12", "\x12",
 		"j", "k", "l", "w", "b", "0", "$", "G", "gg", ".",
 	}
+	edits, undone := 0, 0
 	for seed := range uint64(60) {
 		rnd := rand.New(rand.NewPCG(seed, 3))
 		c := NewEditorCore(CoreModal(true), CoreInitialText("aaaa\n  aa a\naaaa\n\n\taa e\u0301 한a\naaaa"))
 		var told []txt.Change
 		c.buf.Changed = func(ch txt.Change) { told = append(told, ch) }
 		var fed []string
-		edits, undone := 0, 0
 		for range 150 {
 			k := keys[rnd.IntN(len(keys))]
 			fed = append(fed, k)
@@ -92,9 +94,9 @@ func TestEveryKeysChangesMakeItsText(t *testing.T) {
 				t.Fatalf("seed %d, %q: %v make lines of %v, there are %v (%q became %q)", seed, fed, told, got, want, before, c.Value())
 			}
 		}
-		if edits < 40 || undone < 4 {
-			t.Errorf("seed %d: %d of its keys changed the text, %d of them undo or redo: too few to say anything", seed, edits, undone)
-		}
+	}
+	if edits < 3000 || undone < 300 {
+		t.Errorf("%d keys changed the text, %d of them undo or redo: too few to say anything", edits, undone)
 	}
 }
 
@@ -108,12 +110,12 @@ func TestUndoTellsWhereTheChangeWas(t *testing.T) {
 		want             []txt.Change
 	}{
 		{"the last of equal letters", "aaaa", "$x", []txt.Change{{From: at(0, 3), To: at(0, 4), End: at(0, 3)}}},
-		{"the second of equal letters", "aaaa", "lx", []txt.Change{{From: at(0, 1), To: at(0, 2), End: at(0, 1), Rest: 2}}},
-		{"the middle of equal lines", "a\na\na", "jdd", []txt.Change{{From: at(1, 0), To: at(2, 0), End: at(1, 0), Rest: 1}}},
+		{"the second of equal letters", "aaaa", "lx", []txt.Change{{From: at(0, 1), To: at(0, 2), End: at(0, 1)}}},
+		{"the middle of equal lines", "a\na\na", "jdd", []txt.Change{{From: at(1, 0), To: at(2, 0), End: at(1, 0)}}},
 		{"typed on: one change", "aa", "laaaa\x1b", []txt.Change{{From: at(0, 2), To: at(0, 2), End: at(0, 5)}}},
 		{"a join: the blank, then the break and the indent", "a\n  b", "J", []txt.Change{
 			{From: at(0, 1), To: at(0, 1), End: at(0, 2)},
-			{From: at(0, 2), To: at(1, 2), End: at(0, 2), Rest: 1},
+			{From: at(0, 2), To: at(1, 2), End: at(0, 2)},
 		}},
 	} {
 		core := NewEditorCore(CoreModal(true), CoreInitialText(c.text))

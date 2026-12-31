@@ -156,7 +156,13 @@ func TestAnEditOutsideAGroupIsUndoneAndRedoneAsWithSnapshots(t *testing.T) {
 	c.buf.PutLine(0, "", "stray", "")
 	c.edited()
 	withStray := c.Value()
+	stray := txt.Change{To: txt.Place{Byte: 3}, End: txt.Place{Byte: 5}}
+	var told []txt.Change
+	c.buf.Changed = func(ch txt.Change) { told = append(told, ch) }
 	c.doRedo()
+	if len(told) == 0 || told[0] != stray.Inverse() {
+		t.Errorf("the redo told of %v, want first the edit it drops taken back, %v", told, stray.Inverse())
+	}
 	if got := c.Value(); got != beforeUndo {
 		t.Fatalf("the redo gave %q, want the text before the undo, %q", got, beforeUndo)
 	}

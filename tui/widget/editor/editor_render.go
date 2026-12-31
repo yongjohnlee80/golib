@@ -42,7 +42,7 @@ func (e *Editor) Render(s tui.Surface) {
 	e.renderText(s)
 }
 
-// renderGutter paints the line numbers, each line's on its first screen row, right-aligned: dimmed,
+// renderGutter paints the signs and the line numbers, each line's on its first screen row, right-aligned: dimmed,
 // so they stay out of the text's way, in their own colour (SetLineNumberColor) or muted and faint;
 // the cursor's line in the text's colour, as Vim's CursorLineNr, so it shows where you are.
 func (e *Editor) renderGutter(s tui.Surface) {
@@ -60,12 +60,15 @@ func (e *Editor) renderGutter(s tui.Surface) {
 	y := 0
 	m := e.rowMap().settled()
 	for ln := l.top; ln < len(b.Lines) && y < h; ln++ {
-		num := fmt.Sprint(ln + 1)
-		st := dim
-		if ln == b.Ln {
-			st = l.styles.Text
+		e.renderSign(s, y, ln)
+		if l.numbers {
+			num := fmt.Sprint(ln + 1)
+			st := dim
+			if ln == b.Ln {
+				st = l.styles.Text
+			}
+			kit.DrawText(s, l.gutter-gutterGap-len(num), y, num, st)
 		}
-		kit.DrawText(s, l.gutter-gutterGap-len(num), y, num, st)
 		y += max(m.rowCount(ln), 1)
 	}
 }
@@ -86,7 +89,7 @@ func (e *Editor) renderText(s tui.Surface) {
 		return
 	}
 	w := e.wrapWidth()
-	p := &textPaint{e: e, s: s, hlf: e.beginHighlightFrame(), styledLn: -1, markedLn: -1, lookLn: -1}
+	p := &textPaint{e: e, s: s, hlf: e.beginHighlightFrame(), styledLn: -1, markedLn: -1, lookLn: -1, marksLn: -1}
 	defer finishHighlightFrame(p.hlf)
 	cellsOf := tabAware(s.StringWidth)
 	m := e.rowMap().measuring(cellsOf) // painted as the surface measures; wrapped to the Editor's width (w)
@@ -108,10 +111,11 @@ func (e *Editor) renderText(s tui.Surface) {
 		cs := c.buf.LineClusters(ln)
 		if l.wrap == core.WrapNone {
 			lineFill(y, ln)
-			x := -l.left
+			x, whole := -l.left, true
 			for col, cl := range cs {
 				cw := cellsOf(cl)
 				if x+cw > w {
+					whole = false
 					break
 				}
 				if x >= 0 {
@@ -119,11 +123,14 @@ func (e *Editor) renderText(s tui.Surface) {
 				}
 				x += cw
 			}
-			ends[y] = x
+			if ends[y] = x; whole {
+				ends[y] = p.lineEnd(x, y, w, ln)
+			}
 			y++
 			continue
 		}
-		for _, r := range m.wrapAt(cs, w) {
+		rows := m.wrapAt(cs, w)
+		for i, r := range rows {
 			if y >= sz.H {
 				break
 			}
@@ -133,7 +140,9 @@ func (e *Editor) renderText(s tui.Surface) {
 				p.cluster(x, y, cs[col], ln, col)
 				x += cellsOf(cs[col])
 			}
-			ends[y] = x
+			if ends[y] = x; i == len(rows)-1 {
+				ends[y] = p.lineEnd(x, y, w, ln)
+			}
 			y++
 		}
 	}
@@ -179,6 +188,11 @@ type textPaint struct {
 	look   style.Style
 	lookOk bool
 	lookLn int
+	// marks is what is marked on marksLn, and over that line's overlay (a find's marks, the host's), which
+	// goes over its marked ranges
+	marks   LineMarks
+	marksLn int
+	over    []highlight.Style
 }
 
 // lineLook is line ln's own look, asked of the host once while the paint is on ln.
@@ -190,8 +204,8 @@ func (p *textPaint) lineLook(ln int) (style.Style, bool) {
 	return p.look, p.lookOk
 }
 
-// style is the look of the cluster at (ln, col): the text's, its syntax style over that, and the
-// selection over both.
+// style is the look of the cluster at (ln, col): the text's, and over it, each over the last, the line's,
+// its syntax style, the ranges marked there, the overlay's, and the selection.
 func (p *textPaint) style(ln, col int) style.Style {
 	e, c := p.e, p.e.core
 	st := e.cells.styles.Text
@@ -208,6 +222,14 @@ func (p *textPaint) style(ln, col int) style.Style {
 		}
 		if sst, ok := c.SyntaxStyle(k); ok {
 			st = sst.Inherit(st)
+		}
+	}
+	if d := p.lineMarks(ln); len(d.Spans) > 0 {
+		st = d.styleAt(col, st)
+		if col < len(p.over) && p.over[col] != highlight.Normal {
+			if ost, ok := c.SyntaxStyle(p.over[col]); ok {
+				st = ost.Inherit(st)
+			}
 		}
 	}
 	if c.Highlighted(ln, col, e.Focused()) {
@@ -266,12 +288,16 @@ func (e *Editor) renderRendered(s tui.Surface, m rowMap) {
 	first := r.topRow(l.top) + l.topIn
 	shown := map[int][2]int{}            // each wide block's first and last row on the view, for its marks
 	marks := map[int][]highlight.Style{} // each source line's overlay (a find's marks, the host's), as painted
+	ranges := map[int]*LineMarks{}       // what is marked on each source line, under its overlay
 	marked := func(ln, col int, st style.Style) style.Style {
 		ms, ok := marks[ln]
 		if !ok {
 			ms = c.OverlayStyles(ln)
 			marks[ln] = ms
+			d := c.LineMarks(ln)
+			ranges[ln] = &d
 		}
+		st = ranges[ln].styleAt(col, st)
 		if col < len(ms) && ms[col] != highlight.Normal {
 			if ms, ok := c.SyntaxStyle(ms[col]); ok {
 				return ms.Inherit(st)
@@ -338,6 +364,10 @@ func (e *Editor) renderRenderedGutter(s tui.Surface, r *renderedLayout, dim styl
 		ri := first + y
 		ln := r.lineOfRow(ri)
 		if rs := r.lineRows[ln]; r.rows[ri].Unnumbered || len(rs) == 0 || rs[0] != ri {
+			continue
+		}
+		e.renderSign(s, y, ln)
+		if !l.numbers {
 			continue
 		}
 		num := fmt.Sprint(ln + 1)

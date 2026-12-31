@@ -327,6 +327,32 @@ type KeymapSnapshot = editor.KeymapSnapshot
 // Deprecated: use [editor.Keymap], from github.com/yongjohnlee80/golib/tui/widget/editor.
 type Keymap = editor.Keymap
 
+// MarkShower draws the marks of the buffer it shows (Buffer.SetMarks).
+//
+// Deprecated: use [editor.MarkShower], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type MarkShower = editor.MarkShower
+
+// MarkRole is a role's looks, each over what is under it: a sign's, a range's, a note's.
+//
+// Deprecated: use [editor.MarkRole], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type MarkRole = editor.MarkRole
+
+// LineMarks is what an editor draws of the marks on one line.
+//
+// Deprecated: use [editor.LineMarks], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type LineMarks = editor.LineMarks
+
+// StyledText is a sign's or a note's text and its look.
+//
+// Deprecated: use [editor.StyledText], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type StyledText = editor.StyledText
+
+// StyledSpan is clusters [From, To) of a line and the look over them. One that starts at the line's end is
+// of the cell after the text.
+//
+// Deprecated: use [editor.StyledSpan], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type StyledSpan = editor.StyledSpan
+
 // ModeSwitcher is what a ModeSwitch switches: an editor's view, chosen Raw or Rendered, and whether
 // Rendered is available for the document shown. Both golib editors are one: the cell Editor here,
 // and gui's.
@@ -655,6 +681,32 @@ type MarkdownCellRenderer = editor.MarkdownCellRenderer
 //
 // Deprecated: use [editor.MarkdownAttr], from github.com/yongjohnlee80/golib/tui/widget/editor.
 type MarkdownAttr = editor.MarkdownAttr
+
+// Place is a place in a text: a line, and a byte offset in it.
+//
+// Deprecated: use [editor.Place], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type Place = editor.Place
+
+// Sign is a mark beside a line: Text, of two cells at most (it is cut there), in the sign column.
+//
+// Deprecated: use [editor.Sign], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type Sign = editor.Sign
+
+// Range is a marked stretch of text, [From, To). An empty one marks the cluster at From, or at a line's
+// end the end itself, wherever it comes to be as one types on.
+//
+// Deprecated: use [editor.Range], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type Range = editor.Range
+
+// Note is text shown after a line's end, which is no part of the text: no cursor, copy or find sees it.
+//
+// Deprecated: use [editor.Note], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type Note = editor.Note
+
+// Marks is what one owner marks in a buffer.
+//
+// Deprecated: use [editor.Marks], from github.com/yongjohnlee80/golib/tui/widget/editor.
+type Marks = editor.Marks
 
 // TableText is the Markdown table holding a line of an EditorCore's buffer: a header row, a
 // delimiter row, and the rows under them.

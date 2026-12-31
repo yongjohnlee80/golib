@@ -2,6 +2,7 @@ package text
 
 import (
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -73,20 +74,27 @@ func TestAChangeSaysWhereItWasMade(t *testing.T) {
 			b.SpliceLine(ln, from, from+rnd.IntN(len(b.Lines[ln])-from+1), word())
 		}
 		after := b.Value()
-		if len(told) != len(rec.changes) || len(told) > 1 || len(told) == 0 && before != after {
+		if !slices.Equal(told, rec.changes) || len(told) == 0 && before != after {
 			t.Fatalf("step %d (%d): told %v, undo %v; %q became %q", step, what, told, rec.changes, before, after)
 		}
+		text := before
 		for i, c := range told {
-			from, to, end := offset(t, before, c.From), offset(t, before, c.To), offset(t, after, c.End)
-			if from2 := offset(t, after, c.From); c != rec.changes[i] || from != from2 || before[:from]+after[from:end]+before[to:] != after {
-				t.Fatalf("step %d (%d): %v does not make %q of %q", step, what, c, after, before)
+			from, to := offset(t, text, c.From), offset(t, text, c.To)
+			next := text[:from] + text[to:] // but for the last, a change only takes out (RemoveLines of every line)
+			if i == len(told)-1 {
+				next = after
 			}
-			if rest := strings.IndexByte(before[to:]+"\n", '\n'); rest != c.Rest {
-				t.Fatalf("step %d (%d): %v says %d bytes are left of its line, there are %d", step, what, c, c.Rest, rest)
+			end := offset(t, next, c.End)
+			if next[:from] != text[:from] || next[end:] != text[to:] {
+				t.Fatalf("step %d (%d): %v of %v does not lead from %q to %q", step, what, c, told, before, after)
+			}
+			if c.Below && (end != len(next) || to != len(text) || c.From.Byte != len(strings.Split(text, "\n")[c.From.Line]) || max(c.To.Line, c.End.Line) == c.From.Line) {
+				t.Fatalf("step %d (%d): %v is not of whole lines below its first", step, what, c)
 			}
 			if inv := c.Inverse(); inv.Inverse() != c || inv.From != c.From || inv.To != c.End {
 				t.Fatalf("step %d: the inverse of %v is %v", step, c, inv)
 			}
+			text = next
 		}
 		if len(b.Lines) > 12 {
 			b.RemoveLines(4, len(b.Lines))
@@ -100,20 +108,20 @@ func TestTheSameTextLeftByTwoChanges(t *testing.T) {
 	for _, c := range []struct {
 		text string
 		do   func(b *Buffer)
-		want Change
+		want []Change
 	}{
-		{"aaaa", func(b *Buffer) { b.DeleteRegion(Pos{0, 0}, Pos{0, 1}) }, Change{Place{0, 0}, Place{0, 1}, Place{0, 0}, 3}},
-		{"aaaa", func(b *Buffer) { b.DeleteRegion(Pos{0, 3}, Pos{0, 4}) }, Change{Place{0, 3}, Place{0, 4}, Place{0, 3}, 0}},
-		{"x\nx\nx", func(b *Buffer) { b.RemoveLines(0, 1) }, Change{Place{0, 0}, Place{1, 0}, Place{0, 0}, 1}},
-		{"x\nx\nx", func(b *Buffer) { b.RemoveLines(2, 3) }, Change{Place{1, 1}, Place{2, 1}, Place{1, 1}, 0}},
-		{"x\nx", func(b *Buffer) { b.RemoveLines(0, 2) }, Change{Place{0, 0}, Place{1, 1}, Place{0, 0}, 0}},
+		{"aaaa", func(b *Buffer) { b.DeleteRegion(Pos{0, 0}, Pos{0, 1}) }, []Change{{To: Place{0, 1}}}},
+		{"aaaa", func(b *Buffer) { b.DeleteRegion(Pos{0, 3}, Pos{0, 4}) }, []Change{{From: Place{0, 3}, To: Place{0, 4}, End: Place{0, 3}}}},
+		{"x\nx\nx", func(b *Buffer) { b.RemoveLines(0, 1) }, []Change{{To: Place{1, 0}}}},
+		{"x\nx\nx", func(b *Buffer) { b.RemoveLines(2, 3) }, []Change{{From: Place{1, 1}, To: Place{2, 1}, End: Place{1, 1}, Below: true}}},
+		{"x\nx", func(b *Buffer) { b.RemoveLines(0, 2) }, []Change{{From: Place{0, 1}, To: Place{1, 1}, End: Place{0, 1}, Below: true}, {To: Place{0, 1}}}},
 	} {
 		b := NewBuffer()
 		b.SetValue(c.text)
 		var got []Change
 		b.Changed = func(c Change) { got = append(got, c) }
 		c.do(&b)
-		if len(got) != 1 || got[0] != c.want {
+		if !slices.Equal(got, c.want) {
 			t.Errorf("%q became %q by %v, want %v", c.text, b.Value(), got, c.want)
 		}
 	}

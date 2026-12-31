@@ -293,21 +293,25 @@ func (e *Editor) SetWrap(m core.WrapMode) {
 	e.MarkDirty()
 }
 
-// GutterWidth is the columns the line numbers take for the text as it is now, the gap after them
-// included; 0 while they are hidden. A host sizing the editor to hold a width of text adds
+// GutterWidth is the columns the signs and the line numbers take for the text as it is now, the gap
+// after them included; 0 while both are hidden. A host sizing the editor to hold a width of text adds
 // it: the gutter's columns come out of the editor's width.
 func (e *Editor) GutterWidth() int { return e.gutterWidth() }
 
 // gutterGap is the blank columns between the line numbers and the text.
 const gutterGap = 2
 
-// gutterWidth is the columns the line numbers take: the widest number, four digits at least so the
-// gutter keeps its width as a note grows, and the gap after it; 0 without numbers.
+// gutterWidth is the columns the gutter takes: the signs' and their gap (SetSignColumn), then the widest
+// line number, four digits at least so the gutter keeps its width as a note grows, and the gap after it.
 func (e *Editor) gutterWidth() int {
-	if !e.cells.numbers {
-		return 0
+	w := 0
+	if e.cells.signs {
+		w = signCells
 	}
-	return max(len(fmt.Sprint(len(e.core.buf.Lines))), 4) + gutterGap
+	if e.cells.numbers {
+		w += max(len(fmt.Sprint(len(e.core.buf.Lines))), 4) + gutterGap
+	}
+	return w
 }
 
 // NewEditor builds an empty editor initialized with the default Vim keymap,
