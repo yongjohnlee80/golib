@@ -70,12 +70,11 @@ func (e *Editor) PlaceRect(p editor.Place) (r tui.Rect, ok bool) {
 	if own == nil || body == nil {
 		return tui.Rect{}, false
 	}
-	frame, ok1 := own.ResolveAnchor(own.NodeAnchor())
-	in, ok2 := body.ResolveAnchor(body.NodeAnchor())
-	if !ok1 || !ok2 {
+	in, ok := own.ResolveAnchor(body.NodeAnchor()) // the body, in the Editor's frame
+	if !ok {
 		return tui.Rect{}, false
 	}
-	r.X, r.Y = r.X+in.X-frame.X, r.Y+in.Y-frame.Y
+	r.X, r.Y = r.X+in.X, r.Y+in.Y
 	return r, true
 }
 

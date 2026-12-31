@@ -224,12 +224,16 @@ func TestTheWindowSaysWhereAPlaceIs(t *testing.T) {
 		h.onLoop(func() { r, ok = h.e.PlaceRect(editor.Place{Line: line, Byte: b}) })
 		return r, ok
 	}
-	x, y := h.caretPoint(1, 3)
+	var x, top, bottom float32 // bravo's v, in the body's pixels
+	h.onLoop(func() {
+		r, _ := h.e.layout.caretAt(1, 3)
+		x, top = h.e.layout.textX()+r.X, h.e.layout.padY()+r.Y
+		bottom = top + r.H
+	})
 	ox, oy := h.bodyOrigin()
-	want := tui.Point{X: ox + int(x/cellW), Y: oy + int(y/cellH)}
 	r, ok := place(1, 3)
-	if !ok || r.X != want.X || want.Y < r.Y || want.Y >= r.Y+r.H {
-		t.Errorf("bravo's v is at %v (%v), want over the cell %v", r, ok, want)
+	if !ok || r.X != ox+int(x/cellW) || r.Y != oy+int(top/cellH) || float32(r.Y+r.H-oy)*cellH < bottom || float32(r.Y+r.H-1-oy)*cellH >= bottom {
+		t.Errorf("bravo's v is at %v (%v), want over %v,%v to %v pixels, from cell %d,%d", r, ok, x, top, bottom, ox, oy)
 	}
 	h.onLoop(func() { h.e.SetTopLine(6) })
 	h.paint()
