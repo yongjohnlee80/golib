@@ -2,13 +2,14 @@ package terminal
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/yongjohnlee80/golib/tui/vt"
 )
 
-// fakeLines is a cellLines of fixed lines, trailing blanks trimmed as a terminal's lineRunes does,
+// fakeLines is a cellLines of fixed lines, trailing blanks trimmed as a terminal's lineTexts does,
 // and a line out of range has nothing, as Terminal.lineCells gives.
 type fakeLines struct {
 	lines []string
@@ -19,11 +20,11 @@ func (f fakeLines) lineCount() int { return len(f.lines) }
 func (f fakeLines) wrapped(i int) bool {
 	return f.wraps[i]
 }
-func (f fakeLines) runes(i int) []rune {
+func (f fakeLines) texts(i int) []string {
 	if i < 0 || i >= len(f.lines) {
 		return nil
 	}
-	return []rune(strings.TrimRight(f.lines[i], " "))
+	return strings.Split(strings.TrimRight(f.lines[i], " "), "")
 }
 
 // wideCells is a terminal line: each rune a cell, a rune in wide taking two (its cell, then a
@@ -94,5 +95,32 @@ func TestEveryNormalCommandHasAnAction(t *testing.T) {
 		if !ids[id] {
 			t.Errorf("the action for %s has no command in terminalNormalCommands", id)
 		}
+	}
+}
+
+// A selection copies each character whole, and a search finds a word of wide ones, whose cells
+// have another between them, and one that ends inside a character written as two.
+func TestTerminalCopiesAndFindsWholeCharacters(t *testing.T) {
+	term := NewTerminal()
+	term.rows, term.cols = 4, 40
+	term.scr = vt.New(4, 40)
+	line := "cafe\u0301 한국어 text 👩‍💻 🇰🇷 日本 end"
+	term.scr.Write([]byte(line + "\r\n한국"))
+	n := normalState{visual: visualLine, line: 1}
+	if got := n.selection(term); got != line+"\n한국" {
+		t.Errorf("copied %q, want %q", got, line+"\n한국")
+	}
+	for q, want := range map[string][]int{
+		"한국어": {5}, "국어 t": {7}, "日本 end": {23}, "👩‍💻": {17}, "👩": {17}, "🇰🇷 日": {20},
+		"cafe": {0}, "cafe\u0301 ": {0}, "e": {3, 13, 28}, "본": nil, "end more": nil, "어t": nil,
+	} {
+		if got := matchCols(term.texts(0), q); !slices.Equal(got, want) {
+			t.Errorf("%q is found at %v, want %v", q, got, want)
+		}
+	}
+	n = normalState{line: 1, col: 3}
+	n.search(term, "국어", true)
+	if n.line != 0 || n.col != 7 {
+		t.Errorf("a search back goes to %d,%d", n.line, n.col)
 	}
 }
