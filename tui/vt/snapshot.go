@@ -17,9 +17,9 @@ import (
 // It can be taken after any byte: one taken in the middle of a sequence or of a
 // character ends with its beginning. What is not on the screen
 // it shows is left out: the alternate screen as it was left (its content, its
-// saved cursor, its keyboard flags) while the primary is shown, that the last
-// row was continued by one that is gone, and what REP would repeat right after a
-// change of size.
+// saved cursor, its keyboard flags) while the primary is shown, what REP would
+// repeat right after a change of size, and, with one or two rows alone, that the
+// last was continued by one that is gone.
 //
 // Two cells come back a little different, and would be copied so: an erased one
 // under a cursor that waits to wrap is a space, and a character that a selector
@@ -28,11 +28,13 @@ func (s *Screen) Snapshot() []byte {
 	w := &snapshot{s: s}
 	pri := append(s.hist.all(), s.pri.lines...)
 	w.lines(pri)
+	w.continued(&s.pri)
 	w.saved(&s.pri)
 	if s.buf == &s.alt {
 		w.f("\x1b[0m\x1b[?47h\x1b[H")
 		w.pen = Cell{}
 		w.lines(s.alt.lines)
+		w.continued(&s.alt)
 		w.saved(&s.alt)
 	}
 	w.state()
@@ -66,6 +68,33 @@ func (w *snapshot) lines(ls []line) {
 		}
 	}
 	w.setPen(Cell{})
+}
+
+// continued marks the shown screen's last row as one that goes on, where it once did in a
+// row that is gone, or a change of size would break the lines after it otherwise. Only a
+// character printed past its end does that: the last two rows are made a region, which
+// that scrolls, and scrolled back; then what it cost is drawn again.
+func (w *snapshot) continued(b *buffer) {
+	last := len(b.lines) - 1
+	if !b.lines[last].wrapped || last < 1 || last == 1 && b == &w.s.pri { // at the top, a row would go to the scrollback
+		return
+	}
+	w.f("\x1b[%d;%dr\x1b[%dH", last, last+1, last+1)
+	w.row(b.lines[last].cells)
+	w.setPen(Cell{})
+	w.wrap(b.lines[last])
+	w.setPen(Cell{}) // the row that scrolls in takes its background
+	w.f("\x1b[A\x1bM\r")
+	w.row(b.lines[last-1].cells)
+	w.setPen(Cell{})
+	if b.lines[last-1].wrapped {
+		w.wrap(b.lines[last-1])
+	} else {
+		w.f("\r\n")
+	}
+	w.row(b.lines[last].cells)
+	w.setPen(Cell{})
+	w.f("\x1b[r")
 }
 
 // row draws a blank row's cells. The cursor is in its first column.
