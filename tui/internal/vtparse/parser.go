@@ -78,9 +78,9 @@ const (
 	APC                 // Data: an application program command's string (kitty graphics replies)
 )
 
-// Action is one parser output. The Data slice aliases parser-owned storage
-// and is valid only for the duration of the emit call; consumers that retain
-// it must copy.
+// Action is one parser output. It and its Data slice may be parser-owned
+// storage, valid only for the duration of the emit call; consumers that retain
+// either must copy.
 type Action struct {
 	Kind   Kind
 	Rune   rune
@@ -157,6 +157,8 @@ type Parser struct {
 
 	final byte // DCS hook final byte
 	data  []byte
+
+	one Action // ground's: most output is plain characters, and none of them needs storage of its own
 
 	u8     [utf8.UTFMax]byte
 	u8n    int
@@ -306,9 +308,11 @@ func (p *Parser) endString(emit func(*Action)) {
 func (p *Parser) ground(b byte, emit func(*Action)) {
 	switch {
 	case b <= 0x1F:
-		emit(&Action{Kind: Execute, Byte: b})
+		p.one = Action{Kind: Execute, Byte: b}
+		emit(&p.one)
 	case b <= 0x7E:
-		emit(&Action{Kind: Print, Rune: rune(b)})
+		p.one = Action{Kind: Print, Rune: rune(b)}
+		emit(&p.one)
 	case b == 0x7F:
 		// Deviation from vt100.net (which ignores DEL): Backspace key.
 		if !p.Output {
