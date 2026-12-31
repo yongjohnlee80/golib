@@ -4,6 +4,7 @@ package term
 
 import (
 	"errors"
+	"io"
 	"os"
 	"syscall"
 	"time"
@@ -160,6 +161,10 @@ func sameDevice(a, b *os.File) bool {
 	return aok && bok && ra.Rdev == rb.Rdev
 }
 
-// readFile reads from the real terminal fd; Stop unblocks it via the read
+// readerFirst: the terminal's modes are given back first, so that a reader that would not end leaves no
+// raw terminal behind.
+const readerFirst = false
+
+// ttyReader reads the real terminal fd itself; Stop unblocks it via the read
 // deadline, which the pump classifies as a clean exit once done is closed.
-func (b *Backend) readFile(p []byte) (int, error) { return b.inFile.Read(p) }
+func ttyReader(f *os.File, _ <-chan struct{}) io.Reader { return f }

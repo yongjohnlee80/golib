@@ -172,6 +172,7 @@ func (b *Backend) start(ctx context.Context) error {
 		in, cleanup := makePollable(b.inFile)
 		b.inFile = in
 		b.pollCleanup = cleanup
+		b.input = ttyReader(in, b.done)
 	}
 
 	// 2. Alternate screen (unless inline mode).
@@ -288,20 +289,16 @@ func (b *Backend) teardown() error {
 			errs = append(errs, err)
 		}
 	}
+	if readerFirst {
+		b.stopReader()
+	}
 	if b.restoreIn != nil {
 		if err := b.restoreIn(); err != nil {
 			errs = append(errs, err)
 		}
 	}
-
-	// Stop the reader: close done, unblock the fd read, wait, then the
-	// decode goroutine closes Events() — only the reader's owner closes the
-	// channel, and only after the reader has exited.
-	close(b.done)
-	b.unblockReader()
-	b.wg.Wait()
-	if !b.readerOn {
-		close(b.events) // reader never started; contract still holds
+	if !readerFirst {
+		b.stopReader()
 	}
 	// Undo makePollable only after the reader has joined: close the
 	// private /dev/tty description, or restore O_NONBLOCK on a shared
@@ -312,6 +309,18 @@ func (b *Backend) teardown() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// stopReader stops the reader: close done, unblock the fd read, wait, then the
+// decode goroutine closes Events() — only the reader's owner closes the
+// channel, and only after the reader has exited.
+func (b *Backend) stopReader() {
+	close(b.done)
+	b.unblockReader()
+	b.wg.Wait()
+	if !b.readerOn {
+		close(b.events) // reader never started; contract still holds
+	}
 }
 
 // Size reports the current cell-grid size, freshly queried.

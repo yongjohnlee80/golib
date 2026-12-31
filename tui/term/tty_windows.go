@@ -3,8 +3,6 @@
 package term
 
 import (
-	"fmt"
-	"io"
 	"os"
 
 	"golang.org/x/sys/windows"
@@ -26,11 +24,6 @@ func waitWritable(*os.File) error { return nil }
 // never touches stdout, so output VT processing is enabled here. Supported
 // floor: Windows 10 1809+ (N4); std syscall lacks SetConsoleMode entirely,
 // which is why x/sys is the sanctioned dependency.
-
-const (
-	waitObject0 = 0x00000000
-	waitTimeout = 0x00000102
-)
 
 func isTerminal(f *os.File) bool { return xterm.IsTerminal(int(f.Fd())) }
 
@@ -79,36 +72,14 @@ func fdSize(f *os.File) (tui.Size, error) {
 	return tui.Size{W: w, H: h}, nil
 }
 
-// unblockFile is a no-op on Windows: readFile waits on the console handle
+// unblockFile is a no-op on Windows: consoleInput waits on the console handle
 // with a short bounded wait and re-checks done itself.
 func unblockFile(*os.File) {}
+
+// readerFirst: the reader is joined before the console's input mode is given back. A program that takes
+// this one's place reads the same console, and would share its keys with a reader that still ran.
+const readerFirst = true
 
 // makePollable is a no-op on Windows for the same reason — the bounded
 // console wait never parks the pump in an unbreakable read.
 func makePollable(f *os.File) (*os.File, func() error) { return f, nil }
-
-// readFile waits for console input with a bounded wait, re-checking done
-// between waits, then reads the VT byte stream. ReadConsoleInput is never
-// mixed with stream reads on the same handle.
-func (b *Backend) readFile(p []byte) (int, error) {
-	h := windows.Handle(b.inFile.Fd())
-	for {
-		select {
-		case <-b.done:
-			return 0, io.EOF
-		default:
-		}
-		ev, err := windows.WaitForSingleObject(h, 100)
-		if err != nil {
-			return 0, err
-		}
-		switch ev {
-		case waitObject0:
-			return b.inFile.Read(p)
-		case waitTimeout:
-			// re-check done and wait again
-		default:
-			return 0, fmt.Errorf("term: console wait returned the undocumented result %d (%w)", ev, errs.ErrFatal)
-		}
-	}
-}
