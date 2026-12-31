@@ -40,7 +40,8 @@ type bufferState struct {
 	text   *txt.Doc
 	hist   editHistory // undo/redo
 	// marks is a–z and the previous jump's place: Vim's are per buffer
-	marks markSet
+	marks     markSet
+	hostMarks markStore // the features' marks, by owner (marks.go)
 	// rev is the text's revision, a fresh value at every edit (revs counts them out, per buffer),
 	// and savedRev the revision MarkSaved recorded: Modified compares the two.
 	rev, savedRev, revs uint64

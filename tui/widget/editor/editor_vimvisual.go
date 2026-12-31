@@ -189,7 +189,7 @@ func (c *EditorCore) replaceSelection(r opRange, char string) {
 			}
 		}
 		if from < to {
-			b.SetLine(ln, strings.Join(cs[:from], "")+strings.Repeat(char, to-from)+strings.Join(cs[to:], ""))
+			b.PutLine(ln, strings.Join(cs[:from], ""), strings.Repeat(char, to-from), strings.Join(cs[to:], ""))
 		}
 	}
 	b.Ln, b.Col = r.lo.Ln, r.lo.Col

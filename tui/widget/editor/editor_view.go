@@ -34,6 +34,8 @@ type cellLayout struct {
 	// the last layout (0 without numbers)
 	numbers bool
 	gutter  int
+	// signs shows the column of signs, at the gutter's left (SetSignColumn)
+	signs bool
 	// ruler is the column a vertical guide marks, 1-based; 0 for none (WithRuler).
 	ruler int
 

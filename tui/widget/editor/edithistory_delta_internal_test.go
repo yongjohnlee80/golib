@@ -74,7 +74,7 @@ func TestReplayedTakesEveryPrimitiveBack(t *testing.T) {
 			n := len(b.Lines)
 			switch r.IntN(6) {
 			case 0:
-				b.SetLine(r.IntN(n), word())
+				b.PutLine(r.IntN(n), "", word(), "")
 			case 1:
 				b.InsertLines(r.IntN(n+1), word(), word())
 			case 2:
@@ -105,12 +105,12 @@ func TestTypingOnALineKeepsOneOldLine(t *testing.T) {
 	b, h := recordingBuffer("first\nsecond")
 	b.ReplaceLines(1, 2, "", "") // Enter at the end of a line: the line and a new one
 	for i := range 500 {
-		b.SetLine(2, strings.Repeat("x", i+1))
+		b.PutLine(2, "", strings.Repeat("x", i+1), "")
 	}
 	if ops := h.undo[0].ops; len(ops) != 1 {
 		t.Fatalf("500 keystrokes kept %d changes, want the one that made the lines: %+v", len(ops), ops)
 	}
-	b.SetLine(0, "elsewhere") // a line the first change did not put there
+	b.PutLine(0, "", "elsewhere", "") // a line the first change did not put there
 	if ops := h.undo[0].ops; len(ops) != 2 {
 		t.Fatalf("a change outside the lines made was folded in: %d changes", len(ops))
 	}
@@ -153,10 +153,16 @@ func TestAnEditOutsideAGroupIsUndoneAndRedoneAsWithSnapshots(t *testing.T) {
 	revFeed(c, "ddjx") // two groups: "two\nhree" before any undo
 	beforeUndo := c.Value()
 	c.doUndo() // "two\nthree"
-	c.buf.SetLine(0, "stray")
+	c.buf.PutLine(0, "", "stray", "")
 	c.edited()
 	withStray := c.Value()
+	stray := txt.Change{To: txt.Place{Byte: 3}, End: txt.Place{Byte: 5}}
+	var told []txt.Change
+	c.buf.Changed = func(ch txt.Change) { told = append(told, ch) }
 	c.doRedo()
+	if len(told) == 0 || told[0] != stray.Inverse() {
+		t.Errorf("the redo told of %v, want first the edit it drops taken back, %v", told, stray.Inverse())
+	}
 	if got := c.Value(); got != beforeUndo {
 		t.Fatalf("the redo gave %q, want the text before the undo, %q", got, beforeUndo)
 	}
@@ -190,5 +196,35 @@ func TestAnEditInAChangeCallbackDuringUndoIsItsOwnStep(t *testing.T) {
 	revFeed(c, "u")
 	if got := c.Value(); got != "abc" {
 		t.Fatalf("an undo after the listener's insert: %q, want abc (the insert taken back)", got)
+	}
+}
+
+// TestALongJoinKeepsItsLinesOnce: thousands of lines joined are one group that keeps those lines once, not
+// the line as it grew by each, and its undo and redo give the texts back.
+func TestALongJoinKeepsItsLinesOnce(t *testing.T) {
+	const n = 5000
+	text := strings.TrimSuffix(strings.Repeat("  "+strings.Repeat("x", 78)+"\n", n), "\n")
+	for _, keys := range []string{"5000J", "5000gJ"} {
+		c := NewEditorCore(CoreModal(true), CoreInitialText(text))
+		feedKeys(c, keys)
+		joined := c.Value()
+		if strings.Contains(joined, "\n") || len(c.hist.undo) != 1 {
+			t.Fatalf("%s left %d lines and %d groups", keys, len(c.buf.Lines), len(c.hist.undo))
+		}
+		kept := 0
+		for _, op := range c.hist.undo[0].ops {
+			for _, l := range op.Old {
+				kept += len(l)
+			}
+		}
+		if kept > len(text) {
+			t.Errorf("%s keeps %d bytes of old lines for a text of %d", keys, kept, len(text))
+		}
+		if c.doUndo(); c.Value() != text {
+			t.Errorf("%s, undone, is not the text it was", keys)
+		}
+		if c.doRedo(); c.Value() != joined {
+			t.Errorf("%s, redone, is not the joined text", keys)
+		}
 	}
 }

@@ -52,7 +52,20 @@ func (c *EditorCore) restore(s textSnap) {
 		c.places[ed] = followPlace(p, blk)
 	}
 	if hi > lo || len(span) > 0 {
+		moves := b.Changed // told of each change by itself, below, and not of the one replace
+		b.Changed = nil
 		b.ReplaceLines(lo, hi, span...)
+		b.Changed = moves
+	}
+	back := make([]txt.Change, 0, len(s.changes))
+	for _, ch := range slices.Backward(s.changes) {
+		back = append(back, ch.Inverse())
+		if b.Changed != nil {
+			b.Changed(ch.Inverse())
+		}
+	}
+	if c.hist.into != nil {
+		c.hist.into.changes = back
 	}
 	c.hist.settle()
 	b.Log.Take() // the marks and cursors moved by blk: what the replace logged describes no edit

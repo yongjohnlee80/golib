@@ -72,6 +72,7 @@ type EditorCore struct {
 	oneShot        insertOneShot          // Insert's Ctrl-o (editor_vimoneshot.go)
 	blockIns       *blockInsert           // a block's I, A or c waiting for its Insert to end (editor_vimblock.go)
 	findHost       func(FindRequest) bool // * and #'s host, when it keeps its own find (editor_vimstar.go)
+	markRoles      []MarkRole             // the roles drawn, the highest first (editor_marks.go)
 	replace        *replaceState          // R's, while Replace lasts (editor_vimreplace.go)
 	rowSticky      rowSticky              // gj and gk's x (editor_vimrows.go)
 	keyDepth       int                    // HandleKey calls in progress: a macro's and .'s keys are nested

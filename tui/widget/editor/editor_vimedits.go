@@ -47,29 +47,23 @@ func (c *EditorCore) joinLines(count int, raw bool) {
 		return
 	}
 	c.beginGroup()
-	cur := b.Lines[b.Ln]
-	at := 0
-	for i := 1; i <= n; i++ {
-		next := b.Lines[b.Ln+i]
-		cut := 0
-		sep := ""
+	joins := make([]txt.Join, n)
+	end := b.Lines[b.Ln] // what the line so far ends with: its last part that is not empty
+	for i := range joins {
+		next := b.Lines[b.Ln+1+i]
 		if !raw {
 			trimmed := strings.TrimLeft(next, " \t")
-			cut = len(txt.Clusters(next)) - len(txt.Clusters(trimmed))
+			joins[i].Cut = len(next) - len(trimmed)
 			next = trimmed
-			if cur != "" && !strings.HasSuffix(cur, " ") && !strings.HasSuffix(cur, "\t") && next != "" && !strings.HasPrefix(next, ")") {
-				sep = " "
+			if end != "" && !strings.HasSuffix(end, " ") && !strings.HasSuffix(end, "\t") && next != "" && !strings.HasPrefix(next, ")") {
+				joins[i].Sep = " "
 			}
 		}
-		at = len(txt.Clusters(cur))
-		// the joined line's marks move onto this one, where its text now starts (Vim's do_join)
-		b.Log.Move(b.Ln+i, cut, b.Ln, len(txt.Clusters(cur+sep)), true)
-		cur += sep + next
+		if next != "" {
+			end = next
+		}
 	}
-	b.SetLine(b.Ln, cur)
-	b.RemoveLines(b.Ln+1, b.Ln+n+1) // after the joined lines' moves, logged above
-	b.Col = at
-	b.Anchor = nil
+	b.JoinLines(b.Ln, joins)
 	c.clampNormal()
 	c.edited()
 }
@@ -132,7 +126,7 @@ func (c *EditorCore) applyCase(op Action, r opRange) {
 	c.beginGroup()
 	if r.lines {
 		for i := r.lo.Ln; i <= r.hiEx.Ln; i++ {
-			b.SetLine(i, f(b.Lines[i]))
+			b.SpliceLine(i, 0, len(b.Lines[i]), f(b.Lines[i]))
 		}
 		b.Ln = r.lo.Ln
 	} else {
@@ -154,7 +148,8 @@ func (c *EditorCore) applyShiftN(dir int, r opRange, n int) {
 	unit := strings.Repeat(c.shiftUnit(), max(n, 1))
 	c.beginGroup()
 	for i := r.lo.Ln; i <= last; i++ {
-		b.SetLine(i, shiftLine(b.Lines[i], unit, dir))
+		was := len(indent.Leading(b.Lines[i]))
+		b.SpliceLine(i, 0, was, strings.TrimSuffix(shiftLine(b.Lines[i], unit, dir), b.Lines[i][was:]))
 	}
 	b.Ln, b.Col = r.lo.Ln, c.firstNonBlank(r.lo.Ln)
 	b.Anchor = nil
