@@ -246,7 +246,7 @@ func movedFrom(p txt.Place, c txt.Change) txt.Place {
 
 func movedTo(p txt.Place, c txt.Change) txt.Place {
 	switch {
-	case !c.From.Less(p):
+	case p.Less(c.From):
 		return p
 	case !c.To.Less(p):
 		return c.From

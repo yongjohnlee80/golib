@@ -512,3 +512,47 @@ func BenchmarkTypingAmongMarks(b *testing.B) {
 		})
 	}
 }
+
+// TestALineHasTheRangesOverIt: one that starts far above, past shorter ones after it, and none that ends at
+// the line's start.
+func TestALineHasTheRangesOverIt(t *testing.T) {
+	c := marked(t, "a\nb\nc\nd\ne", Marks{Ranges: []Range{rng("long", 0, 0, 3, 1), rng("short", 1, 0, 1, 1), rng("to d", 2, 0, 3, 0)}})
+	for ln, want := range []string{"long", "long short", "long to d", "long", ""} {
+		var got []string
+		for _, r := range c.Buffer().MarksAt(ln).Ranges {
+			got = append(got, r.Role)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("line %d has %q, want %q", ln, got, want)
+		}
+	}
+}
+
+// TestARangeIsDrawnOnWholeClusters: with an edge inside one, all of it.
+func TestARangeIsDrawnOnWholeClusters(t *testing.T) {
+	c := marked(t, "ae\u0301b", Marks{Ranges: []Range{rng("from", 0, 2, 0, 5), rng("to", 0, 0, 0, 2)}})
+	c.SetMarkRoles([]MarkRole{{Name: "from"}, {Name: "to"}})
+	var got []string
+	for _, s := range c.LineMarks(0).Spans {
+		got = append(got, fmt.Sprint(s.From, "-", s.To))
+	}
+	if want := []string{"0-2", "1-3"}; !slices.Equal(got, want) {
+		t.Errorf("drawn on %q, want %q", got, want)
+	}
+}
+
+// TestLinesPutBelowATypedTextAreAChangeOfTheirOwn: in one group, though they go on where it ends. Taken
+// together they would be of lines below alone, though the first is not.
+func TestLinesPutBelowATypedTextAreAChangeOfTheirOwn(t *testing.T) {
+	b, h := recordingBuffer("ab")
+	b.Ln, b.Col = 0, 2
+	b.InsertText("cd")
+	b.InsertLines(1, "ef")
+	want := []txt.Change{
+		{From: txt.Place{Byte: 2}, To: txt.Place{Byte: 2}, End: txt.Place{Byte: 4}},
+		{From: txt.Place{Byte: 4}, To: txt.Place{Byte: 4}, End: txt.Place{Line: 1, Byte: 2}, Below: true},
+	}
+	if got := h.undo[0].changes; !slices.Equal(got, want) {
+		t.Errorf("kept %v, want %v", got, want)
+	}
+}
