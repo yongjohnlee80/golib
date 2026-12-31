@@ -55,6 +55,7 @@ const (
 	maxSubparams   = 8
 	inputSubparams = 4
 	maxParamValue  = 65535
+	maxInter       = 8 // no sequence has more than two
 	maxStringData  = 4096
 	// MaxClipboardData caps an OSC 52 string (a clipboard's text, base64): far above
 	// maxStringData, so a terminal's answer to a clipboard read arrives whole. A string that
@@ -378,7 +379,7 @@ func (p *Parser) escape(b byte, emit func(*Action)) {
 	case b <= 0x1F:
 		emit(&Action{Kind: Execute, Byte: b})
 	case b <= 0x2F:
-		p.inter = append(p.inter, b)
+		p.addInter(b)
 		p.state = sEscInter
 	case b == 'P':
 		p.enterDCS()
@@ -409,12 +410,19 @@ func (p *Parser) escInter(b byte, emit func(*Action)) {
 	case b <= 0x1F:
 		emit(&Action{Kind: Execute, Byte: b})
 	case b <= 0x2F:
-		p.inter = append(p.inter, b)
+		p.addInter(b)
 	case b <= 0x7E:
 		p.state = sGround
 		emit(&Action{Kind: Esc, Final: b, Inter: string(p.inter)})
 	default:
 		// 0x7F and >= 0x80: ignore
+	}
+}
+
+// addInter keeps an intermediate byte, up to maxInter of them.
+func (p *Parser) addInter(b byte) {
+	if len(p.inter) < maxInter {
+		p.inter = append(p.inter, b)
 	}
 }
 
@@ -457,7 +465,7 @@ func (p *Parser) paramByte(b byte, entry bool, q seqStates, emit func(*Action)) 
 	case b <= 0x1F:
 		p.seqC0(b, q, emit)
 	case b <= 0x2F:
-		p.inter = append(p.inter, b)
+		p.addInter(b)
 		p.state = q.inter
 	case b >= '0' && b <= '9':
 		p.paramDigit(b)
@@ -488,7 +496,7 @@ func (p *Parser) interByte(b byte, q seqStates, emit func(*Action)) {
 	case b <= 0x1F:
 		p.seqC0(b, q, emit)
 	case b <= 0x2F:
-		p.inter = append(p.inter, b)
+		p.addInter(b)
 	case b <= 0x3F:
 		p.state = q.ignore // params after intermediates: malformed
 	case b <= 0x7E:
