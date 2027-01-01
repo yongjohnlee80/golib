@@ -9,8 +9,8 @@ github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
 github.com/godbus/dbus/v5 v5.2.2 h1:TUR3TgtSVDmjiXOgAAyaZbYmIeP3DPkld3jgKGV8mXQ=
 github.com/godbus/dbus/v5 v5.2.2/go.mod h1:3AAv2+hPq5rdnr5txxxRwiGjPXamgoIHgz9FPBfOp3c=
-github.com/yongjohnlee80/gio v0.1.6 h1:hBL/qtElceNRwifTj488rD9BnG5GHVTbpTwIIDF5f7U=
-github.com/yongjohnlee80/gio v0.1.6/go.mod h1:xdK1KMXzzmXQ6tTVMgCe0o5BVm003fo/u9yJ7OK6iko=
+github.com/yongjohnlee80/gio v0.1.8 h1:00LVZ0it5y7ABRYwuu7+Hvi4FY/mkDDmkfnxZpdf73A=
+github.com/yongjohnlee80/gio v0.1.8/go.mod h1:xdK1KMXzzmXQ6tTVMgCe0o5BVm003fo/u9yJ7OK6iko=
 github.com/yongjohnlee80/golib v0.8.72 h1:BaX4ODDlL0IfG4gbI46/XPW1nRVz7Wf3J93Ch44znFA=
 github.com/yongjohnlee80/golib v0.8.72/go.mod h1:m4L7pxI4dH4BYAqVl3eKpk8fYc/4zMNlCDRKuKR6e3E=
 golang.org/x/exp v0.0.0-20250408133849-7e4ce0ab07d0 h1:R84qjqJb5nVJMxqWYb3np9L5ZsaDtB+a39EqjV0JSUM=
