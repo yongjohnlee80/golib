@@ -29,8 +29,12 @@ import (
 // moves CustomRenderer's doc comment back onto it. Its changes are the renderer's (gpu/, the
 // Vulkan buffer pool and the content-keyed path cache) and text/'s path-cache budget. v0.1.6
 // (2026-10-29) changes gpu/ only (the vertex scratch given back, frame ops cleared at reset): no
-// input-method source, and nothing under app/ or io/.
-const verifiedGio = "v0.1.6"
+// input-method source, and nothing under app/ or io/. v0.1.8 (2027-01-02, read from v0.1.6, no Hangul
+// typed) leaves io/, app/ime.go and the macOS sources unchanged. In app/window.go and os_wayland.go it
+// adds the skipped frame, when the GPU has no image in time: its events and its editor state go to the
+// input method as a presented frame's do (processFrame), only the picture waits for the next one. In
+// app/os_windows.go it shows a window again that came up minimized unasked.
+const verifiedGio = "v0.1.8"
 
 // The module requires exactly the Gio release the input-method handling was verified against.
 func TestGioIsTheVersionTheIMEContractWasVerifiedAgainst(t *testing.T) {
