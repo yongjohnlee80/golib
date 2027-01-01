@@ -33,8 +33,10 @@ import (
 // typed) leaves io/, app/ime.go and the macOS sources unchanged. In app/window.go and os_wayland.go it
 // adds the skipped frame, when the GPU has no image in time: its events and its editor state go to the
 // input method as a presented frame's do (processFrame), only the picture waits for the next one. In
-// app/os_windows.go it shows a window again that came up minimized unasked.
-const verifiedGio = "v0.1.8"
+// app/os_windows.go it shows a window again that came up minimized unasked. v0.1.9 (2027-01-02, read
+// from v0.1.8, no Hangul typed) changes six lines of app/window.go: an Invalidate that comes while a
+// frame is drawn leads to another frame. That frame reports the editor's state as any other does.
+const verifiedGio = "v0.1.9"
 
 // The module requires exactly the Gio release the input-method handling was verified against.
 func TestGioIsTheVersionTheIMEContractWasVerifiedAgainst(t *testing.T) {
