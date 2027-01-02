@@ -187,7 +187,7 @@ func contextRows(c *EditorCore, act func(id tui.ActionID, run func(*EditorCore))
 		row(EditorMenuUndo, "Undo", "tui.editor.menu.undo", (*EditorCore).Undo, c.CanUndo()),
 		row(EditorMenuRedo, "Redo", "tui.editor.menu.redo", (*EditorCore).Redo, c.CanRedo()),
 		core.NewSeparator(EditorMenuEdits),
-		row(EditorMenuCopy, "Copy", "tui.editor.menu.copy", (*EditorCore).Copy, selected && c.reg.yankAllowed()),
+		row(EditorMenuCopy, "Copy", "tui.editor.menu.copy", (*EditorCore).Copy, selected && c.canYank),
 		row(EditorMenuCut, "Cut", "tui.editor.menu.cut", (*EditorCore).Cut, selected && !c.readOnly),
 		row(EditorMenuPaste, "Paste", "tui.editor.menu.paste", (*EditorCore).Paste, !c.readOnly && (text != "" || linewise)),
 	}

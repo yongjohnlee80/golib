@@ -83,6 +83,15 @@ func (c *EditorCore) SelectionRange() (row, col, endRow, endCol int, ok bool) {
 // value-inspect copy path).
 func (c *EditorCore) SetRegister(text string, linewise bool) { c.reg.set(text, linewise) }
 
+// ShareRegisters has c keep the registers of with, as the windows of one Vim do: what either yanks,
+// deletes or records the other puts and plays. What c's own held is let go. A macro that is being
+// recorded in either ends in the shared set. nil, or c itself, changes nothing.
+func (c *EditorCore) ShareRegisters(with *EditorCore) {
+	if with != nil {
+		c.reg = with.reg
+	}
+}
+
 // Register returns the unnamed register's content.
 func (c *EditorCore) Register() (text string, linewise bool) { return c.reg.content() }
 
@@ -162,7 +171,7 @@ func (c *EditorCore) SetNamedBlock(name rune, pieces []string, width int) bool {
 // reason. Backends without a ClipboardWriter make CopyToClipboard report
 // false, which is surfaced rather than treated as an error.
 func (c *EditorCore) exportYank(text string) {
-	if !c.reg.yankAllowed() {
+	if !c.canYank {
 		return
 	}
 	delivered := false

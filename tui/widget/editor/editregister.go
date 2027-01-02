@@ -9,8 +9,9 @@ import (
 // last yank or delete left), a–z (A–Z append), 0 (the last yank no register was named for), 1–9
 // (deletes of a line or more, newest first), - (smaller deletes), _ (the black hole), and + and *
 // (what golib last wrote to the system clipboard: it can't read one back yet). Each holds text and
-// whether it is whole lines; and whether yanking is allowed at all. Exporting to the system
-// clipboard is the widget's (it holds the Context); the registers only keep the text.
+// whether it is whole lines. Exporting to the system clipboard is the widget's (it holds the
+// Context); the registers only keep the text. Several cores may keep one set (ShareRegisters);
+// whether yanking is allowed is each core's own.
 //
 // Which registers a yank or a delete writes is Vim's (register.c get_yank_register, ops.c
 // op_delete): a yank writes the register named, else 0; a delete writes the register named, then 1
@@ -57,7 +58,6 @@ type editRegister struct {
 	numbered [10]regEntry // 0, then 1–9
 	small    regEntry     // -
 	clip     [2]regEntry  // +, *
-	yank     bool         // yanking is allowed: copies reach the registers and the system clipboard
 }
 
 // set fills the unnamed register, as SetRegister does.
@@ -72,9 +72,6 @@ func (r *editRegister) content() (text string, linewise bool) {
 
 // holds reports whether a put from the unnamed register would insert anything.
 func (r *editRegister) holds() bool { return r.unnamed.holds() }
-
-// yankAllowed reports whether yanking is on.
-func (r *editRegister) yankAllowed() bool { return r.yank }
 
 // validRegister reports whether name names a register: " a–z A–Z 0–9 - _ + *.
 func validRegister(name rune) bool {

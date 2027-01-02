@@ -151,11 +151,18 @@ func (a *App) unmountTree(n *node) {
 		a.focus.scopeStack = a.focus.scopeStack[:len(a.focus.scopeStack)-1]
 	}
 
+	dead := func(id NodeID) bool { return id != 0 && a.nodes[id] == nil }
+	if dead(a.focus.focused) || dead(a.focus.bereft) { // the focus of now: a hook may have moved it in time
+		a.focus.bereft = 0
+		if parent != nil {
+			a.focus.bereft = parent.id
+		}
+	}
 	if focusedBefore == 0 {
 		return // nothing was focused; unmount cannot steal focus
 	}
-	if _, alive := a.nodes[focusedBefore]; alive {
-		return // focus survived the unmount
+	if _, alive := a.nodes[a.focus.focused]; alive {
+		return // focus survived the unmount, or an OnUnmount hook sent it somewhere that did
 	}
 	// The focused node died with the subtree. Try the scope-stack restore
 	// target first (open-modal → close-modal → focus-where-you-were),

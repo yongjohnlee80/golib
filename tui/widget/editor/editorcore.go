@@ -31,7 +31,7 @@ import (
 //	EditorCore
 //	├── *bufferState        the shown buffer: its text, undo, marks, revision, highlighting (buffer.go)
 //	├── buf  txt.Buffer     the cursor over the shown buffer's text, the sticky column (internal/text/buffer.go)
-//	├── reg  editRegister   the unnamed register and the yank policy (editregister.go)
+//	├── reg  *editRegister  the registers, which cores may share (editregister.go)
 //	├── keys keyDispatch    the mode, the keymap, the input pending between keys (editorkeys.go)
 //	├── hl   highlightCache the shown buffer's lines painted in this editor's looks (editor_highlight.go)
 //	└── layout EditorLayout the widget's geometry, in its units
@@ -81,7 +81,8 @@ type EditorCore struct {
 	jumpView       func() string          // the host's view of it (SetJumpView); nil: ""
 	jumpGo         func(JumpStep)         // how the host goes to a place in another document or view
 	clipPut        *clipPut               // a "+p waiting for the system clipboard (editor_clipboard.go)
-	reg            editRegister           // the registers
+	reg            *editRegister          // the registers, one set for the cores that share them (ShareRegisters)
+	canYank        bool                   // yanking is allowed: copies reach the registers and the system clipboard
 	keys           keyDispatch            // modes and key routing
 	hl             highlightCache         // per-line styles
 	highlightFrame *HighlightFrame
@@ -166,7 +167,8 @@ func newEditorCore() *EditorCore {
 		hl:          highlightCache{text: &s.hlText},
 		keys:        newKeyDispatch(),
 		canSelect:   true,
-		reg:         editRegister{yank: true},
+		reg:         &editRegister{},
+		canYank:     true,
 		commands:    defaultCommands(),
 	}
 	s.editors = append(s.editors, c)
@@ -211,7 +213,7 @@ func (c *EditorCore) Bind(ctx *tui.Context, l EditorLayout) {
 func CoreSelection(enabled bool) CoreOption { return func(c *EditorCore) { c.canSelect = enabled } }
 
 // CoreYank configures whether yanking to the register and the system clipboard is enabled.
-func CoreYank(enabled bool) CoreOption { return func(c *EditorCore) { c.reg.yank = enabled } }
+func CoreYank(enabled bool) CoreOption { return func(c *EditorCore) { c.canYank = enabled } }
 
 // CoreUndo configures whether the core keeps undo/redo history.
 func CoreUndo(enabled bool) CoreOption { return func(c *EditorCore) { c.hist.setEnabled(enabled) } }
@@ -1152,7 +1154,7 @@ func (c *EditorCore) execVisual(act Action, count int) bool {
 
 	// Visual operations.
 	case ActVisualYank:
-		if !c.reg.yankAllowed() {
+		if !c.canYank {
 			c.exitVisual()
 			return true
 		}
@@ -1209,7 +1211,7 @@ func (c *EditorCore) execOther(act Action, count int) bool {
 		return true
 
 	case ActCopy:
-		if !c.reg.yankAllowed() {
+		if !c.canYank {
 			if c.visual() {
 				c.exitVisual()
 			}

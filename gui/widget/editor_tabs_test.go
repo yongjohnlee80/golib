@@ -52,3 +52,24 @@ func TestTheEditorsTitleBarHoldsTheHostsTabs(t *testing.T) {
 		t.Fatalf("the bar with more tabs than fit:\n%q\nwant the tabs past column 81, up to a blank cell before the switch", row())
 	}
 }
+
+// TestTheEditorsTabsLeaveItsTitleBar: with SetTabsShown(false) the bar has the title at its left and the
+// switch at its right; the strip keeps its tabs, and is back with true.
+func TestTheEditorsTabsLeaveItsTitleBar(t *testing.T) {
+	h := startEditor(t, 120, 6, WithRenderer(NewMarkdownRenderer()), WithPanel(WithTitle("the title")))
+	row := func() string { return strings.Split(h.tb.String(), "\n")[0] }
+	h.onLoop(func() {
+		h.e.Tabs().SetTabs([]core.StripTab{{ID: "1", Label: "a.md"}})
+	})
+	h.until("the tab, then the title", func() bool { return strings.HasPrefix(row(), "  a.md ") && strings.Contains(row(), "the title") })
+	h.onLoop(func() { h.e.SetTabsShown(false) })
+	h.until("the title alone", func() bool {
+		return strings.HasPrefix(strings.TrimSpace(row()), "the title") && !strings.Contains(row(), "a.md") && strings.HasSuffix(row(), "[ Raw | Rendered ]")
+	})
+	var shown bool
+	h.onLoop(func() { shown = h.e.TabsShown(); h.e.SetTabsShown(true) })
+	if shown {
+		t.Error("the tabs are off the bar, and TabsShown says they are on it")
+	}
+	h.until("the tab again", func() bool { return strings.HasPrefix(row(), "  a.md ") })
+}

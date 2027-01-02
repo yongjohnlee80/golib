@@ -345,10 +345,14 @@ func restyleText(c tui.Component, p palette) {
 	c.(*core.Text).WithStyle(p.look(roleWindow, roleWindowText))
 }
 
-func restyleSplit(c tui.Component, p palette) {
-	// The divider occupies its own cells, outside both panes. Give those cells
-	// the surrounding window background; preserve the native border token when
-	// a document does not declare a mid colour.
+func restyleSplit(c tui.Component, p palette) { c.(*core.Split).WithDividerStyle(p.dividerStyle()) }
+
+func restylePanes(c tui.Component, p palette) { c.(*core.Panes).SetDividerStyle(p.dividerStyle()) }
+
+// dividerStyle is the look of a line between two panes. It occupies its own cells, outside both
+// panes: they get the surrounding window background, and the native border token stays when a
+// document does not declare a mid colour.
+func (p palette) dividerStyle() style.Style {
 	st := style.New().Foreground(style.TokenBorder)
 	if bg, ok := p[roleWindow]; ok {
 		st = st.Background(bg)
@@ -356,7 +360,7 @@ func restyleSplit(c tui.Component, p palette) {
 	if fg, ok := p[roleMid]; ok {
 		st = st.Foreground(fg)
 	}
-	c.(*core.Split).WithDividerStyle(st)
+	return st
 }
 
 func restyleFrame(c tui.Component, p palette) {

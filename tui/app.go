@@ -806,11 +806,11 @@ func (a *App) retryDeferredFocusRepair() {
 			a.focusInto(n.comp, false) // never defers again
 		}
 	}
-	if !a.focus.pendingRepair {
-		return
+	if a.focus.pendingRepair {
+		a.focus.pendingRepair = false
+		a.revalidateFocus()
 	}
-	a.focus.pendingRepair = false
-	a.revalidateFocus()
+	a.tellBereft() // nowhere to go
 }
 
 // applyCursorColor gives the hardware cursor the focused component's colour (CursorColorer),

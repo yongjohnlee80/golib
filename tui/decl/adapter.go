@@ -356,6 +356,7 @@ func (a *Adapter) Component(id decl.NodeID) (tui.Component, bool) {
 type built struct {
 	comp tui.Component
 	typ  string
+	id   string // as declared, "" for none
 	// attached are the attached properties this node carried, kept for its
 	// parent's construction.
 	attached map[string]qml.SpecValue
@@ -408,7 +409,7 @@ func (a *Adapter) Create(c decl.Construction) ([]string, error) {
 	if every.focus {
 		nominee = comp
 	}
-	a.record(c, built{comp: comp, typ: c.Type, attached: attached, nominee: nominee, pos: c.Pos}, every.palette)
+	a.record(c, built{comp: comp, typ: c.Type, id: c.ID, attached: attached, nominee: nominee, pos: c.Pos}, every.palette)
 	consumed = append(consumed, every.consumed()...)
 	// The attached properties are reported consumed: they were read — by the
 	// parent, at its construction — and there is no setter on THIS widget for
@@ -446,6 +447,7 @@ func (a *Adapter) refuseMisplaced(c decl.Construction) error {
 type childSet struct {
 	comps    []tui.Component
 	attached []map[string]qml.SpecValue
+	ids      []string
 	nominee  tui.Component
 }
 
@@ -466,6 +468,7 @@ func (a *Adapter) childrenOf(c decl.Construction) (childSet, error) {
 		}
 		kids.comps = append(kids.comps, child.comp)
 		kids.attached = append(kids.attached, child.attached)
+		kids.ids = append(kids.ids, child.id)
 		if kids.nominee == nil {
 			kids.nominee = child.nominee
 		}

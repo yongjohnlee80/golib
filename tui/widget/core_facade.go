@@ -1112,6 +1112,43 @@ type ModalStyle = core.ModalStyle
 // Deprecated: use [core.OverlayHost], from github.com/yongjohnlee80/golib/tui/widget/core.
 type OverlayHost = core.OverlayHost
 
+// Pane is a child of the Panes: its key in an arrangement, and its least size in cells.
+//
+// Deprecated: use [core.Pane], from github.com/yongjohnlee80/golib/tui/widget/core.
+type Pane = core.Pane
+
+// Arrangement is what the Panes show: columns from left to right.
+//
+// Deprecated: use [core.Arrangement], from github.com/yongjohnlee80/golib/tui/widget/core.
+type Arrangement = core.Arrangement
+
+// PaneColumn is one column: its share of the width against the other columns' shares, and its panes from
+// top to bottom.
+//
+// Deprecated: use [core.PaneColumn], from github.com/yongjohnlee80/golib/tui/widget/core.
+type PaneColumn = core.PaneColumn
+
+// PaneRow is one pane in a column: its share of the column's height against the others'.
+//
+// Deprecated: use [core.PaneRow], from github.com/yongjohnlee80/golib/tui/widget/core.
+type PaneRow = core.PaneRow
+
+// PanesResizedEvent is published when a drag of a border is over and has moved it: the arrangement with its
+// new shares.
+//
+// Deprecated: use [core.PanesResizedEvent], from github.com/yongjohnlee80/golib/tui/widget/core.
+type PanesResizedEvent = core.PanesResizedEvent
+
+// Panes shows some of its children, arranged in columns.
+//
+// Deprecated: use [core.Panes], from github.com/yongjohnlee80/golib/tui/widget/core.
+type Panes = core.Panes
+
+// PanesOption customizes Panes under construction.
+//
+// Deprecated: use [core.PanesOption], from github.com/yongjohnlee80/golib/tui/widget/core.
+type PanesOption = core.PanesOption
+
 // PopupLayer fills its host: the backdrop is transparent, and the panel sits
 // at the anchored point, flipped or clamped to stay on screen. golib's components draw through it;
 // a widget outside golib rarely needs it.
@@ -2986,6 +3023,10 @@ var (
 	//
 	// Deprecated: use [core.ErrModalNotMountable], from github.com/yongjohnlee80/golib/tui/widget/core.
 	ErrModalNotMountable = core.ErrModalNotMountable
+	// ErrInvalidArrangement is an Arrangement that these Panes can't show. It is an errs.ErrInvalidArgument.
+	//
+	// Deprecated: use [core.ErrInvalidArrangement], from github.com/yongjohnlee80/golib/tui/widget/core.
+	ErrInvalidArrangement = core.ErrInvalidArrangement
 	// Deprecated: use [core.ScrollPageUp], from github.com/yongjohnlee80/golib/tui/widget/core.
 	ScrollPageUp = core.ScrollPageUp
 	// Deprecated: use [core.ScrollPageDown], from github.com/yongjohnlee80/golib/tui/widget/core.
@@ -3987,6 +4028,21 @@ func DefaultModalStyle() *ModalStyle {
 // Deprecated: use [core.NewOverlayHost], from github.com/yongjohnlee80/golib/tui/widget/core.
 func NewOverlayHost(a0 tui.Component) *OverlayHost {
 	return core.NewOverlayHost(a0)
+}
+
+// WithPanesDividerStyle replaces the borders' style (default style.TokenBorder foreground).
+//
+// Deprecated: use [core.WithPanesDividerStyle], from github.com/yongjohnlee80/golib/tui/widget/core.
+func WithPanesDividerStyle(a0 style.Style) PanesOption {
+	return core.WithPanesDividerStyle(a0)
+}
+
+// NewPanes holds panes, and shows the first of them alone until it is given an arrangement. Two panes of one
+// key, none at all, or one without content is the caller's mistake, and panics.
+//
+// Deprecated: use [core.NewPanes], from github.com/yongjohnlee80/golib/tui/widget/core.
+func NewPanes(a0 []Pane, a1 ...PanesOption) *Panes {
+	return core.NewPanes(a0, a1...)
 }
 
 // WithSpinner switches the indeterminate rendering to a one-cell spinner
