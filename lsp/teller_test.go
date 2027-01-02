@@ -9,6 +9,7 @@ import (
 // TestALineThatCantBeMadeShorter isn't gone through at each word that is added to it: after a flood each file's
 // diagnostics are taken back, one by one, while the server's lock is held.
 func TestALineThatCantBeMadeShorter(t *testing.T) {
+	defer SetLimits(20_000, maxFiles)()
 	hold := make(chan struct{})
 	tl := newTeller(func() {})
 	tl.put(told{f: func() { <-hold }})
@@ -28,6 +29,7 @@ func TestALineThatCantBeMadeShorter(t *testing.T) {
 
 // TestTheLogIsLeftOut whole, as the line is made shorter, and that is said in its place.
 func TestTheLogIsLeftOut(t *testing.T) {
+	defer SetLimits(20_000, maxFiles)()
 	hold := make(chan struct{})
 	said := 0
 	tl := newTeller(func() { said++ })

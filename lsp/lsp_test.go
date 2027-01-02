@@ -553,6 +553,7 @@ func TestCloseOfAServerThatDoesntAnswer(t *testing.T) {
 
 // TestAServerWithDiagnosticsForTooManyFiles is ended, though its caller hears each at once; what it said is taken back.
 func TestAServerWithDiagnosticsForTooManyFiles(t *testing.T) {
+	defer lsp.SetLimits(20_000, 10_000)()
 	run(t, answering(), lsp.Ready, func(r *rig) {
 		p := r.srv.Program()
 		say := func(from, to int) {
@@ -743,6 +744,7 @@ func TestARefusedRegistration(t *testing.T) {
 // TestAServerThatSaysMoreThanIsHeard: while the caller is busy its log is left out, and of each file's diagnostics and
 // each token's progress the last stays; that is said once. One that fills the line with what can't be left out ends.
 func TestAServerThatSaysMoreThanIsHeard(t *testing.T) {
+	defer lsp.SetLimits(20_000, 1<<30)()
 	for _, files := range []int{3, 30_000} {
 		synctest.Test(t, func(t *testing.T) {
 			srv := answering()

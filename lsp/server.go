@@ -81,7 +81,7 @@ type Config struct {
 // Events are what a caller hears. Each may be nil, and has to return at once: what comes meanwhile waits. Of a server
 // that says more than the caller takes in, its log is left out, and of a file's diagnostics, a token's progress and the
 // shown messages all but the last; a Message says so, once. From then on a progress may come without its begin. A
-// server that fills the line all the same, or has diagnostics for more than 10,000 files, is ended as a crash does.
+// server that fills the line all the same, or has diagnostics for more than 100,000 files, is ended as a crash does.
 type Events struct {
 	// StateChanged is told of each state, with the error that led to Waiting or Failed: what ended the server, and the
 	// last that it wrote to its stderr.
@@ -918,10 +918,12 @@ type told struct {
 
 const (
 	keyLog   = "log"
-	maxTold  = 20_000   // in the line; past either it is made shorter
-	maxBytes = 64 << 20 // and then half of it is the most that may be left
+	maxBytes = 64 << 20 // in the line, as maxTold is
+)
 
-	maxFiles = 10_000 // that one server has diagnostics for
+var ( // variables for the tests
+	maxTold  = 200_000 // in the line; past either it is made shorter, and then half of it is the most that may be left
+	maxFiles = 100_000 // that one server has diagnostics for: a large project whose every file has some is no flood
 )
 
 // teller calls functions one at a time in the order they were given, on a goroutine of its own.
@@ -931,12 +933,13 @@ type teller struct {
 	mu    sync.Mutex
 	queue []told
 	bytes int
-	most  int  // it is made shorter past these: what a shortening has left and half of what is kept is added to
-	mostB int  // it before the next, so that a line which can't be made shorter isn't gone through at each word
-	said  bool // lost
-	last  bool
-	wake  chan struct{}
-	done  chan struct{}
+	// It is made shorter past most and mostB: what the last shortening left, and half of what is kept more, so that a
+	// line which can't be made shorter isn't gone through at each word. They stay as the line empties.
+	most, mostB int
+	said        bool // lost
+	last        bool
+	wake        chan struct{}
+	done        chan struct{}
 }
 
 func newTeller(lost func()) *teller {
