@@ -64,12 +64,13 @@ func enableOutputVT(f *os.File) (func() error, error) {
 	return func() error { return windows.SetConsoleMode(h, saved) }, nil
 }
 
-func fdSize(f *os.File) (tui.Size, error) {
+// fdSize is the console's size in cells; it says nothing of pixels.
+func fdSize(f *os.File) (cells, pixels tui.Size, err error) {
 	w, h, err := xterm.GetSize(int(f.Fd()))
 	if err != nil {
-		return tui.Size{}, err
+		return tui.Size{}, tui.Size{}, err
 	}
-	return tui.Size{W: w, H: h}, nil
+	return tui.Size{W: w, H: h}, tui.Size{}, nil
 }
 
 // unblockFile is a no-op on Windows: consoleInput waits on the console handle

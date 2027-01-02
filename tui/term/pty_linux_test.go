@@ -14,6 +14,7 @@ package term
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"syscall"
@@ -286,6 +287,37 @@ func TestTheBackendReadsTheTTYsEraseCharacter(t *testing.T) {
 		}
 		if got.Code != c.want.Code || got.Mods != c.want.Mods {
 			t.Errorf("erase %#x: 0x08 decoded as %#v, want %#v", c.erase, got, c.want)
+		}
+	}
+}
+
+// TestTheShapeOfACellFollowsTheTerminal: read with the size, at the start and at each resize, also one
+// that changes the font alone and no count of cells.
+func TestTheShapeOfACellFollowsTheTerminal(t *testing.T) {
+	master, slave := openBlockingPTY(t)
+	go func() { _, _ = io.Copy(io.Discard, master) }()
+	give := func(w, h, px, py uint16) {
+		t.Helper()
+		if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: w, Row: h, Xpixel: px, Ypixel: py}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	give(100, 50, 900, 1000)
+	b, err := Open(WithTTY(slave, slave), WithProbeTimeout(50*time.Millisecond), WithoutAltScreen())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Stop() })
+	if got := b.CellAspect(); got != 0 {
+		t.Errorf("before the size was read: %v, want 0", got)
+	}
+	for _, c := range []struct {
+		px, py uint16
+		want   float32
+	}{{900, 1000, 20.0 / 9}, {1000, 1000, 2}, {0, 0, 0}} {
+		give(100, 50, c.px, c.py)
+		if size, err := b.Size(); err != nil || size != (tui.Size{W: 100, H: 50}) || b.CellAspect() != c.want {
+			t.Errorf("%d by %d pixels: %v, %v, shape %v, want %v", c.px, c.py, size, err, b.CellAspect(), c.want)
 		}
 	}
 }

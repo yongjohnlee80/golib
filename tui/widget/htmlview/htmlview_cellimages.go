@@ -9,7 +9,7 @@ import (
 )
 
 // IMAGES IN CELLS — a paragraph of one <img> and nothing else (hblock.image), on a terminal that
-// draws images (kitty's graphics protocol: tui.Capabilities.KittyGraphics), is the picture itself:
+// draws images (kitty's graphics protocol: tui.Capabilities.DrawsImages), is the picture itself:
 // rows of blank cells, the image's size at most the room's width (and cellImageRows tall), which
 // the view reports the image over (tui.ImagesReporter) for the App to place. An image wider than
 // the room is scaled down to it, never panned: a picture, unlike a diagram, reads whole at any size.

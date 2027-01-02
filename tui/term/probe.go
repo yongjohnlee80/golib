@@ -148,13 +148,14 @@ type probeResult struct {
 	kitty, rgb, smulx bool
 	graphics          tui.Tri
 	cells             bool
+	tmux              bool // asked through tmux
 }
 
 // collectProbe gathers the replies until the DA1 fence, the probe timeout, or ctx's end (an error).
 // Behind tmux (tmux) the fence is tmux's own answer, which proves nothing of the terminal outside: that
 // one's answers about graphics, the last of them about cells, are waited for outsideWait more.
 func (b *Backend) collectProbe(ctx context.Context, tmux bool) (probeResult, error) {
-	r := probeResult{modes: make(map[int]int), graphics: tui.TriUnknown}
+	r := probeResult{modes: make(map[int]int), graphics: tui.TriUnknown, tmux: tmux}
 	timer := time.NewTimer(b.cfg.probeTimeout)
 	defer timer.Stop()
 	fenced, asked := false, false
@@ -240,6 +241,11 @@ func (r probeResult) capabilities(preseed tui.ColorProfile) tui.Capabilities {
 	caps.KittyKeyboard = r.kitty
 	caps.KittyGraphics = r.graphics
 	caps.PictureCells = r.cells && r.graphics == tui.TriYes
+	if r.tmux && r.graphics == tui.TriYes {
+		// tmux keeps the cursor, and an image placed at it lands elsewhere: only one drawn by its
+		// cells is where it should be
+		caps.KittyGraphics = tui.TriUnknown
+	}
 	caps.Undercurl = r.smulx
 	if r.rgb {
 		caps.ColorProfile = tui.ProfileTrueColor // upgrade only, never downgrade

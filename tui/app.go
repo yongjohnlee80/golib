@@ -48,20 +48,18 @@ type App struct {
 
 	// THE APP'S PARTS, each a type in the file of its concern, its fields loop-owned unless the
 	// type says otherwise.
-	images imagePlacements // the images shown (graphics.go)
-	// pictureCells: this frame's images are drawn by their cells (graphics.go)
-	pictureCells bool
-	native       nativeState    // this frame's native placements (native.go)
-	shape        shapeState     // this frame's pointer-shape regions (pointershape.go)
-	faces        faceTable      // the font faces cells name (face.go)
-	small        tooSmallState  // the smallest screen laid out for, and the too-small screen (toosmall.go)
-	hover        hoverState     // the node under the pointer, and the tooltip (hover.go)
-	phase        handlerPhase   // which phase runs, and whose handler (phase.go)
-	focus        focusState     // the focused node, its scopes, batching and repair (focus.go)
-	capture      captureState   // pointer capture and the gesture recogniser's state (capture.go)
-	presses      pressCounter   // multi-click synthesis (app_routing.go)
-	timing       timerState     // the timer heap (app_timers.go)
-	clip         clipboardReads // the clipboard reads waiting for an answer (clipboard.go)
+	images  imagePlacements // the images shown (graphics.go)
+	native  nativeState     // this frame's native placements (native.go)
+	shape   shapeState      // this frame's pointer-shape regions (pointershape.go)
+	faces   faceTable       // the font faces cells name (face.go)
+	small   tooSmallState   // the smallest screen laid out for, and the too-small screen (toosmall.go)
+	hover   hoverState      // the node under the pointer, and the tooltip (hover.go)
+	phase   handlerPhase    // which phase runs, and whose handler (phase.go)
+	focus   focusState      // the focused node, its scopes, batching and repair (focus.go)
+	capture captureState    // pointer capture and the gesture recogniser's state (capture.go)
+	presses pressCounter    // multi-click synthesis (app_routing.go)
+	timing  timerState      // the timer heap (app_timers.go)
+	clip    clipboardReads  // the clipboard reads waiting for an answer (clipboard.go)
 
 	ran  atomic.Bool
 	quit chan struct{} // closed when Run exits; stops the intake pump

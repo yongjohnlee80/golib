@@ -9,7 +9,7 @@ import (
 )
 
 // GRAPHICS — a raster image over a component's cells, on a terminal that draws images (kitty's
-// graphics protocol; Capabilities.KittyGraphics).
+// graphics protocol; Capabilities.DrawsImages).
 //
 // A component never writes to the terminal. It reports the image it wants shown (ImageReporter),
 // and the App, after each frame's paint, compares what every VISIBLE reporter wants with what it
@@ -29,7 +29,7 @@ import (
 //     once, without a place (ImagePlacement.Cells);
 //   - elsewhere, and for an image that can't be drawn so (more than PictureCellsMost rows or columns,
 //     or a Clip of its own), the image is taken away while anything covers it, and its component's
-//     cells show.
+//     cells show. Inside tmux such an image is never placed.
 
 // PictureCellsMost is how many rows or columns an image drawn by its cells may have: a placeholder
 // has marks for no more.
@@ -38,6 +38,7 @@ const PictureCellsMost = 297
 // imagePlacements is the images visible reporters asked for in this frame's paint (frameImages), and
 // what the backend was last told to show, by id (placed).
 type imagePlacements struct {
+	byCells     bool // this frame's images are drawn by their cells
 	frameImages []ImagePlacement
 	placed      map[uint32]ImagePlacement
 	reported    []PlacedImage // an ImagesReporter's images, a buffer noteImage reuses
@@ -145,10 +146,13 @@ func (a *App) noteImageAt(n *node, img Image, whole Rect) {
 	if r.Empty() {
 		return // not placed: applyImages deletes it, and places it again when it shows again
 	}
-	if a.pictureCells && img.Clip.Empty() && whole.W <= PictureCellsMost && whole.H <= PictureCellsMost {
+	if a.images.byCells && img.Clip.Empty() && whole.W <= PictureCellsMost && whole.H <= PictureCellsMost {
 		a.images.frameImages = append(a.images.frameImages, ImagePlacement{Image: img, Cols: whole.W, Rows: whole.H, Cells: true})
 		a.images.pieces = append(a.images.pieces, picturePart{id: img.ID, shown: r, x0: whole.X, y0: whole.Y, layer: a.buf.order})
 		return
+	}
+	if a.images.byCells && a.backend.Capabilities().KittyGraphics != TriYes {
+		return // inside tmux: placed over its cells it would land elsewhere, so they show
 	}
 	if r != whole {
 		// partly hidden (scrolled out of a ScrollView, or past the screen's edge): show the same

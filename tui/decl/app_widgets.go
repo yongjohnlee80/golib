@@ -311,7 +311,7 @@ var frameType = Type{Name: "Frame", Children: Exactly(1), Build: buildFrame, Cto
 var scrollViewType = Type{Name: "ScrollView", Children: Exactly(1), Build: buildScrollView}
 
 // Qt Quick's Image, without its source: the host gives it a PNG (widget.Image.SetPNG), and
-// it shows on a terminal that draws images (tui.Capabilities.KittyGraphics)
+// it shows on a terminal that draws images (tui.Capabilities.DrawsImages)
 var imageType = Type{Name: "Image", Build: func(b Build) (tui.Component, []string, error) {
 	consumed, err := b.ReadProps(map[string]field{})
 	return htmlview.NewImage(), consumed, err

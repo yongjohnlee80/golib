@@ -42,12 +42,13 @@ func makeRaw(f *os.File) (func() error, error) {
 // enableOutputVT is a no-op on unix: VT processing is unconditional.
 func enableOutputVT(*os.File) (func() error, error) { return nil, nil }
 
-func fdSize(f *os.File) (tui.Size, error) {
-	var w, h int
-	if err := fdctl.Control(f, func(fd int) (err error) { w, h, err = xterm.GetSize(fd); return err }); err != nil {
-		return tui.Size{}, err
+// fdSize is the terminal's size in cells, and in pixels where it gives them, else zero.
+func fdSize(f *os.File) (cells, pixels tui.Size, err error) {
+	var ws *unix.Winsize
+	if err := fdctl.Control(f, func(fd int) (err error) { ws, err = unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ); return err }); err != nil {
+		return tui.Size{}, tui.Size{}, err
 	}
-	return tui.Size{W: w, H: h}, nil
+	return tui.Size{W: int(ws.Col), H: int(ws.Row)}, tui.Size{W: int(ws.Xpixel), H: int(ws.Ypixel)}, nil
 }
 
 // waitWritable blocks until f is writable, so writeAll can resume after an

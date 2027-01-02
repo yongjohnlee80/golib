@@ -58,8 +58,11 @@
 //     allows it, so it too works over SSH; on only with WithClipboardRead, and a terminal that
 //     leaves a read unanswered is not asked again that session.
 //   - [tui.CursorColorSetter]: OSC 12 for an RGB colour, OSC 112 back to the terminal's own.
+//   - [tui.CellAspecter]: a cell's shape, from the pixels that the terminal gives with its size
+//     (TIOCGWINSZ); unknown where it gives none, and on Windows.
 //
-// It does not implement [tui.CellMetrics].
+// It does not implement [tui.CellMetrics]: how many of its own pixels a cell takes says nothing of its
+// size in logical ones.
 //
 // This and tui/pty are the only tui packages that import
 // golang.org/x/sys, and this is the only one that imports golang.org/x/term;

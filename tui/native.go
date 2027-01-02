@@ -90,10 +90,11 @@ func (a *App) beginNatives() {
 	// a terminal that draws images draws them over every cell: what covers one is known by the same
 	// stamps (graphics.go), as what cuts a pointer shape is
 	pictures := false
-	a.pictureCells = false
+	a.images.byCells = false
 	if a.caps.graphics != nil && !hosts {
 		c := a.backend.Capabilities()
-		pictures, a.pictureCells = c.KittyGraphics != TriNo, c.PictureCells
+		pictures = c.KittyGraphics != TriNo
+		a.images.byCells = pictures && c.PictureCells
 	}
 	a.buf.stamping = hosts || a.caps.shapes != nil || pictures
 	a.native.natives = a.native.natives[:0]

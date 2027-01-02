@@ -3,9 +3,11 @@ package tui
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/yongjohnlee80/golib/errs"
 )
@@ -65,6 +67,8 @@ type TestBackend struct {
 	// clipUnsupported refuses every read at once, as a terminal does.
 	clipReads       []*heldClipRead
 	clipUnsupported bool
+
+	aspect atomic.Uint32 // SetCellAspect's, a float32's bits
 
 	violations        []ConstraintViolation
 	violationsDropped int
@@ -183,6 +187,13 @@ func WithTestCapabilities(c Capabilities) TestBackendOption {
 func WithTestEventBuffer(n int) TestBackendOption {
 	return func(cfg *testBackendConfig) { cfg.eventBuf = n }
 }
+
+// SetCellAspect makes b a terminal that says the shape of its cells (CellAspecter): a cell's height over
+// its width, 0 again for one that doesn't. A terminal changes it only with a resize: InjectResize after.
+func (b *TestBackend) SetCellAspect(aspect float32) { b.aspect.Store(math.Float32bits(aspect)) }
+
+// CellAspect implements CellAspecter: what SetCellAspect said, 0 before.
+func (b *TestBackend) CellAspect() float32 { return math.Float32frombits(b.aspect.Load()) }
 
 // fullCapabilities is the TestBackend default: everything on.
 func fullCapabilities() Capabilities {

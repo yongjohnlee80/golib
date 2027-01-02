@@ -94,6 +94,38 @@ func TestAnImageDrawnByItsCellsOnTheWire(t *testing.T) {
 	}
 }
 
+// An image that is drawn the other way under the same id (a pane grows past PictureCellsMost and back,
+// an image begins to scroll): the terminal knows it by two numbers, and what it has under the one goes
+// before the other is shown.
+func TestAnImageDrawnTheOtherWayLeavesNothing(t *testing.T) {
+	s := started(t)
+	number, _, _ := pictureNumber(1001, s.b.em.seed)
+	over := tui.ImagePlacement{Image: tui.Image{ID: 1001, PNG: []byte("one"), Version: 1}, Cols: 298, Rows: 2}
+	by := tui.ImagePlacement{Image: over.Image, Cols: 297, Rows: 2, Cells: true}
+	gone := func(n uint32) string { return fmt.Sprintf("\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", n) }
+	s.b.PlaceImage(over)
+	flushed(t, s, nil)
+	for _, c := range []struct {
+		name     string
+		p        tui.ImagePlacement
+		old, now string
+	}{
+		{"298 columns to 297", by, gone(1001), fmt.Sprintf("a=p,U=1,q=2,i=%d,", number)},
+		{"and back", over, gone(number), "a=T,f=100,t=d,C=1,q=2,i=1001,"},
+		{"and again", by, gone(1001), fmt.Sprintf("a=p,U=1,q=2,i=%d,", number)},
+	} {
+		s.b.PlaceImage(c.p)
+		out := flushed(t, s, nil)
+		if old, now := strings.Index(out, c.old), strings.Index(out, c.now); old < 0 || now < old {
+			t.Errorf("%s: the old one goes at %d, the new one comes at %d: %q", c.name, old, now, out)
+		}
+	}
+	s.b.DeleteImage(1001)
+	if out := flushed(t, s, nil); !strings.Contains(out, gone(number)) || strings.Contains(out, gone(1001)) {
+		t.Errorf("its delete: %q", out)
+	}
+}
+
 // The text after a picture has its own colours again, and a cell whose image is seen through keeps the
 // background that was painted there.
 func TestACellAfterAPictureHasItsOwnColours(t *testing.T) {
@@ -177,5 +209,27 @@ func TestProbePictureCells(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A cell's shape is read from the pixels that a terminal gives with its size; what no cell has is taken
+// for no answer.
+func TestTheShapeOfATerminalsCells(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		size, px tui.Size
+		want     float32
+	}{
+		{"kitty's", tui.Size{W: 100, H: 50}, tui.Size{W: 900, H: 1000}, 20.0 / 9},
+		{"square", tui.Size{W: 10, H: 10}, tui.Size{W: 100, H: 100}, 1},
+		{"none given", tui.Size{W: 100, H: 50}, tui.Size{}, 0},
+		{"one of two given", tui.Size{W: 100, H: 50}, tui.Size{W: 900}, 0},
+		{"wider than high", tui.Size{W: 10, H: 50}, tui.Size{W: 900, H: 1000}, 0},
+		{"five times as high", tui.Size{W: 100, H: 10}, tui.Size{W: 1000, H: 500}, 0},
+		{"no cells", tui.Size{}, tui.Size{W: 900, H: 1000}, 0},
+	} {
+		if got := cellAspect(c.size, c.px); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }

@@ -91,14 +91,18 @@ func (m *Loader) Drawn() bool {
 		return false
 	}
 	ctx := m.host.Context()
-	return ctx != nil && ctx.Capabilities().KittyGraphics == tui.TriYes
+	return ctx != nil && ctx.Capabilities().DrawsImages() == tui.TriYes
 }
 
-// CellPixels is a cell's size in pixels: the backend's, or a terminal font's usual 8 × 16.
+// CellPixels is a cell's size in pixels: the backend's, or a terminal font's usual 8 × 16, as high as
+// the terminal's cells are for that width where it says their shape.
 func (m *Loader) CellPixels() (w, h float64) {
 	if ctx := m.host.Context(); ctx != nil {
 		if cp := ctx.CellPixels(); cp.W > 0 && cp.H > 0 {
 			return float64(cp.W), float64(cp.H)
+		}
+		if a := ctx.CellAspect(); a > 0 {
+			return pixelsW, pixelsW * float64(a)
 		}
 	}
 	return pixelsW, pixelsH

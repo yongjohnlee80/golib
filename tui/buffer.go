@@ -114,8 +114,14 @@ func (b *buffer) setPiece(x, y int, order uint32, p PicturePiece) {
 	if b.stamp[i] > order {
 		return
 	}
+	// the other half keeps its stamp: it may be the next piece's, and nothing was painted there
+	switch {
+	case b.curr[i].Width == 2 && x+1 < b.w && b.curr[i+1].Continuation():
+		b.curr[i+1].Content, b.curr[i+1].Width = " ", 1
+	case b.curr[i].Continuation() && x > 0 && b.curr[i-1].Width == 2:
+		b.curr[i-1].Content, b.curr[i-1].Width = " ", 1
+	}
 	if b.curr[i].Width != 1 {
-		b.clearOverlap(x, y)
 		b.curr[i].Content, b.curr[i].Width = " ", 1
 	}
 	b.curr[i].Picture = p

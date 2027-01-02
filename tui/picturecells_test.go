@@ -114,10 +114,10 @@ func TestAnImagesCellsGiveWayToWhatIsPaintedOverThem(t *testing.T) {
 // What the component painted under its image stays the cells' text, for whoever reads them; a wide
 // character there is none, as each cell shows a piece of its own.
 func TestAnImagesCellsKeepTheirText(t *testing.T) {
-	root := &box{rects: []Rect{{W: 4, H: 1}}}
-	root.Add(&wideUnderImage{&imageBox{&box{}, Image{ID: 5, PNG: []byte("x"), Version: 1}}})
-	h := startPictures(t, root, 4, 1, true)
-	h.waitPieces("its pieces", "00010203\n")
+	root := &box{rects: []Rect{{W: 4, H: 1}, {X: 4, W: 1, H: 1}}}
+	root.Add(&wideUnderImage{&imageBox{&box{}, Image{ID: 5, PNG: []byte("x"), Version: 1}}}, &box{fill: "-"}) // one painted after it, beside it
+	h := startPictures(t, root, 5, 1, true)
+	h.waitPieces("its pieces", "00010203-\n")
 	row := h.tb.Snapshot()[0]
 	for x, want := range []string{"a", " ", " ", "b"} {
 		if row[x].Content != want || row[x].Width != 1 {
@@ -163,6 +163,44 @@ func TestWhichImagesAreDrawnByTheirCells(t *testing.T) {
 		}
 	}
 }
+
+// Inside tmux an image placed over its cells lands elsewhere: one that can't be drawn by them isn't
+// placed at all, and its component's cells show.
+func TestInsideTmuxOnlyImagesDrawnByTheirCells(t *testing.T) {
+	part := Image{ID: 8, PNG: []byte("x"), Version: 1, Clip: Rect{W: 1, H: 1}}
+	whole := Image{ID: 9, PNG: []byte("x"), Version: 1}
+	root := &box{rects: []Rect{{W: 2, H: 1}, {X: 2, W: 2, H: 1}}}
+	root.Add(&imageBox{&box{fill: "."}, part}, &imageBox{&box{fill: "."}, whole})
+	h := startOn(t, root, 4, 1, Capabilities{PictureCells: true})
+	h.waitPieces("one of two", "....0001\n")
+	h.waitImages(map[uint32]ImagePlacement{9: {Image: whole, Cols: 2, Rows: 1, Cells: true}})
+}
+
+// What an image is made for: the backend's pixels where it knows them, a terminal's shape alone, or
+// nothing.
+func TestTheShapeOfACell(t *testing.T) {
+	ask := func(b Backend, tb *TestBackend) (got float32) {
+		h := runApp(t, NewApp(&box{}, WithBackend(b), WithMinFrameInterval(0)), tb)
+		h.onLoop(func() { got = h.app.CellAspect() })
+		return got
+	}
+	plain, shaped, sized := NewTestBackend(2, 1), NewTestBackend(2, 1), NewTestBackend(2, 1)
+	shaped.SetCellAspect(2.5)
+	sized.SetCellAspect(2.5)
+	if got := ask(plain, plain); got != 0 {
+		t.Errorf("a backend that says nothing: %v", got)
+	}
+	if got := ask(shaped, shaped); got != 2.5 {
+		t.Errorf("a terminal's shape: %v, want 2.5", got)
+	}
+	if got := ask(pixelBackend{sized}, sized); got != 2 {
+		t.Errorf("pixels known: %v, want 2, their shape", got)
+	}
+}
+
+type pixelBackend struct{ *TestBackend }
+
+func (pixelBackend) CellPixels() CellPixels { return CellPixels{W: 10, H: 20} }
 
 // On a terminal that draws an image over its cells, whatever is written there, the image is taken away
 // while anything covers it, and its component's own cells show; then it is back. Elsewhere on the

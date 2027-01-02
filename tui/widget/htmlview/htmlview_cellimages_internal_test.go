@@ -81,6 +81,19 @@ func TestAnImageIsDrawnOverItsRowsOnAKittyTerminal(t *testing.T) {
 	}
 }
 
+// Inside tmux, where an image is drawn by its cells and can't be placed over them, a page's picture shows
+// all the same.
+func TestAnImageShowsWhereOnlyItsCellsDrawIt(t *testing.T) {
+	p := runPage(t, `<p><img alt="gull" src="`+widgettest.PNGURI(t, 80, 32)+`"></p>`, 40, 12,
+		tui.Capabilities{ColorProfile: tui.ProfileTrueColor, KittyGraphics: tui.TriUnknown, PictureCells: true})
+	p.waitFor("the picture by its cells", func(_ string, imgs map[uint32]tui.ImagePlacement) bool {
+		for _, pl := range imgs {
+			return pl.Cells && pl.Cols == 10 && pl.Rows == 2
+		}
+		return false
+	})
+}
+
 // Where the terminal can't draw images (no kitty graphics), or the image can't be read as a raster
 // (an SVG), or it sits in running text, it is its alt text, and nothing is placed.
 func TestAnImageIsItsAltTextWhereItCantBeDrawn(t *testing.T) {
@@ -175,5 +188,26 @@ func TestALoneImageIsAnImageBlock(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: image %q; want %q", html, got, want)
 		}
+	}
+}
+
+// A terminal says no size of a cell, but may say its shape: a picture is reckoned by that, 8 pixels wide
+// as before.
+func TestAPicturesCellsHaveTheTerminalsShape(t *testing.T) {
+	for aspect, want := range map[float32]float64{0: 16, 2.25: 18} {
+		v, tb := NewHTMLView(), tui.NewTestBackend(20, 5)
+		tb.SetCellAspect(aspect)
+		app := tui.NewApp(v, tui.WithBackend(tb), tui.WithMinFrameInterval(0))
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { _ = app.Run(ctx); close(done) }()
+		p := &pageRun{t, tb, app, v}
+		p.onLoop(func() {
+			if w, h := cellimages.New(pageImages{v}).CellPixels(); w != 8 || h != want {
+				t.Errorf("shape %v: %v by %v pixels, want 8 by %v", aspect, w, h, want)
+			}
+		})
+		cancel()
+		<-done
 	}
 }

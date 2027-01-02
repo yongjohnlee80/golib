@@ -42,16 +42,17 @@ func (e *emitter) writeImages(ops []tui.ImageOp) {
 		if op.Place == nil {
 			// whichever way it was drawn
 			cells, _, _ := pictureNumber(op.Delete, e.seed)
-			for _, n := range []uint32{op.Delete, cells} {
-				if e.placed[n] {
-					e.writeImageDelete(&e.buf, n)
-				}
-				delete(e.placed, n)
-				delete(e.sent, n)
-			}
+			e.forget(op.Delete)
+			e.forget(cells)
 			continue
 		}
 		p := op.Place
+		// drawn the other way until now, the terminal has it under the other number too
+		other := p.ID
+		if !p.Cells {
+			other, _, _ = pictureNumber(p.ID, e.seed)
+		}
+		e.forget(other)
 		held, ok := e.sent[e.number(p)]
 		ok = ok && held == p.Version
 		switch {
@@ -70,6 +71,15 @@ func (e *emitter) writeImages(ops []tui.ImageOp) {
 		e.penKnown = false // the next cell anchors absolutely
 		e.placed[e.number(p)] = true
 	}
+}
+
+// forget deletes the image that the terminal has under the number n, if it has one.
+func (e *emitter) forget(n uint32) {
+	if e.placed[n] {
+		e.writeImageDelete(&e.buf, n)
+	}
+	delete(e.placed, n)
+	delete(e.sent, n)
 }
 
 // placementKeys are a placement's cells, and its clip when it has one.

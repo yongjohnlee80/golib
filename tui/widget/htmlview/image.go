@@ -18,14 +18,15 @@ import (
 )
 
 // Image shows a PNG over the cells it is given, on a terminal that draws images (kitty's graphics
-// protocol; tui.Capabilities.KittyGraphics). It reserves its cells: it paints them blank, so no
-// text beneath shows through, and the App places the image over them (tui.ImageReporter), places
+// protocol; tui.Capabilities.DrawsImages, and KittyGraphics for a scrollable one). It reserves its
+// cells: it paints them blank, so no text beneath shows through, and the App places the image over them (tui.ImageReporter), places
 // it again when the cells move or the PNG changes, and deletes it when the widget is hidden,
 // unmounted or cleared. On a terminal without images the cells stay blank: a host that cannot be
 // sure of graphics shows its fallback instead of an Image.
 //
 // The PNG is the host's to make (RasterizeSVG, RasterizeHTML, or its own); the terminal scales it
-// to the cells, keeping nothing of its own aspect, so a host renders it at the cells' aspect.
+// to the cells, stretched or with a margin where its shape is another, so a host renders it at the
+// cells' aspect (tui.Context.CellAspect).
 //
 // SCROLLABLE (golib's; Qt puts an Image in a Flickable): a scrollable Image shows its PNG at one
 // cell to CellPixelsW × CellPixelsH of its pixels — the scale a host renders at — and as much of

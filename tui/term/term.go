@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,7 @@ type Backend struct {
 	done     chan struct{}
 
 	probing atomic.Bool
+	aspect  atomic.Uint32 // a cell's shape, a float32's bits (cellAspect)
 	kittyOn atomic.Bool
 	started atomic.Bool
 	stopped atomic.Bool
@@ -77,6 +79,7 @@ type Backend struct {
 var (
 	_ tui.Backend           = (*Backend)(nil)
 	_ tui.GraphicsBackend   = (*Backend)(nil)
+	_ tui.CellAspecter      = (*Backend)(nil)
 	_ tui.ClipboardWriter   = (*Backend)(nil)
 	_ tui.CursorColorSetter = (*Backend)(nil)
 )
@@ -345,8 +348,29 @@ func (b *Backend) querySize() (tui.Size, error) {
 	if b.outFile == nil {
 		return tui.Size{W: 80, H: 24}, nil
 	}
-	return fdSize(b.outFile)
+	size, px, err := fdSize(b.outFile)
+	if err == nil {
+		b.aspect.Store(math.Float32bits(cellAspect(size, px)))
+	}
+	return size, err
 }
+
+// cellAspect is a cell's height over its width on a terminal of size cells and px pixels, 0 when px
+// says nothing of it: none, or a shape that no cell has (some terminals count their margins in).
+func cellAspect(size, px tui.Size) float32 {
+	if size.W <= 0 || size.H <= 0 || px.W <= 0 || px.H <= 0 {
+		return 0
+	}
+	a := float32(px.H) / float32(size.H) * float32(size.W) / float32(px.W)
+	if a < 1 || a > 4 {
+		return 0
+	}
+	return a
+}
+
+// CellAspect implements tui.CellAspecter: the shape of a cell as the size was last read, which is at
+// each resize.
+func (b *Backend) CellAspect() float32 { return math.Float32frombits(b.aspect.Load()) }
 
 // Capabilities reports the negotiated profile. Constant after Start.
 func (b *Backend) Capabilities() tui.Capabilities { return b.caps }
