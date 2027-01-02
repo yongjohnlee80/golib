@@ -4,6 +4,8 @@ import "testing"
 
 // takenNames are QML types of programs that build on this package. They are registered beside the standard ones, so a
 // standard type of the same name ends such a program at its start.
+//
+// The list is kept by hand: a program that adds a type adds its name here.
 var takenNames = map[string]string{
 	"Pane":         "AutoDoc's plugin cards",
 	"Panes":        "AutoDoc's plugin cards",

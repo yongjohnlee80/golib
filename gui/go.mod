@@ -3,7 +3,7 @@ module github.com/yongjohnlee80/golib/gui
 go 1.26.12
 
 require (
-	github.com/yongjohnlee80/golib v0.8.74
+	github.com/yongjohnlee80/golib v0.8.75
 	golang.org/x/image v0.45.0
 )
 
