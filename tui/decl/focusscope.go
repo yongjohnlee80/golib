@@ -98,13 +98,8 @@ func (s *focusScopeNode) Layout(c tui.Constraints) tui.Size {
 		sz = s.ctx.LayoutChild(child, c)
 		s.ctx.PlaceChild(child, tui.Rect{W: sz.W, H: sz.H})
 	}
-	// a focused widget that was taken out of the tree had no event to bubble: the layout after it says so
-	s.ctx.AfterLayout(focusScopeCommitKey, s.sayFocus)
 	return c.Constrain(sz)
 }
-
-// focusScopeCommitKey identifies the scope's commit record.
-const focusScopeCommitKey tui.CommitKey = "decl.focusscope"
 
 // sayFocus emits activeFocusChanged when the focus has come within the scope, or left it, since the
 // last time.

@@ -4,6 +4,9 @@ package tui
 // repairs waiting for a layout.
 type focusState struct {
 	focused    NodeID // 0 = none
+	// bereft is the node whose subtree held the focused one as that was taken out of the tree: it and its
+	// ancestors have not heard of the loss yet (tellBereft); 0 for none
+	bereft     NodeID
 	scopeStack []scopeEntry
 
 	// batchDepth counts the nested Context.BatchTreeMutation calls currently
@@ -141,6 +144,7 @@ func (a *App) setFocus(id NodeID) {
 	if on := a.nodes[old]; on != nil {
 		a.bubble(on, FocusEvent{Gained: false})
 	}
+	a.tellBereft()
 	if nn := a.nodes[id]; nn != nil {
 		a.bubble(nn, FocusEvent{Gained: true})
 		a.requestReveal(nn)
@@ -152,6 +156,18 @@ func (a *App) setFocus(id NodeID) {
 	// rather than racing it.
 	a.captureCheckFocus()
 	a.invalidate(false) // the cursor rule re-evaluates next frame
+}
+
+// tellBereft tells the ancestors of a focused node that was taken out of the tree of their loss, which
+// nothing could bubble from it. It is told once the focus is where it goes, and before that node hears of its
+// gain: an ancestor that asks whether focus is within it still (FocusWithin) has the answer. With nowhere to
+// go, it is told after the next layout, which has the last word on where the focus goes.
+func (a *App) tellBereft() {
+	n := a.nodes[a.focus.bereft]
+	a.focus.bereft = 0
+	if n != nil {
+		a.bubble(n, FocusEvent{Gained: false})
+	}
 }
 
 // focusRing collects the tab stops in traversal order: pre-order

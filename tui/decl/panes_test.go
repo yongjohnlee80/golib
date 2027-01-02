@@ -112,7 +112,10 @@ Window {
         }
     }
 }`
-	one, two := &recorder{}, &recorder{}
+	one, two, both := &recorder{}, &recorder{}, &recorder{}
+	hear := func(r *recorder) decl.HandlerFunc {
+		return func(args []qml.SpecValue) error { _ = both.handler(args); return r.handler(args) }
+	}
 	var row *tui.Flex
 	var a, b tui.Component
 	s := decltest.RunWith(t, 20, 6, func(p *tuidecl.Program) error {
@@ -125,7 +128,7 @@ Window {
 		}
 		return nil
 	}, tuidecl.LayoutSource("main.qml", []byte(page)), tuidecl.Singleton("demo", "1.0", "App"), tuidecl.Types(controls.Types()...),
-		tuidecl.Handlers(map[string]decl.HandlerFunc{"App.one": one.handler, "App.two": two.handler,
+		tuidecl.Handlers(map[string]decl.HandlerFunc{"App.one": hear(one), "App.two": hear(two),
 			"App.drop": func([]qml.SpecValue) error { row.Remove(a); row.Remove(b); return nil }}))
 	s.WaitForText(t, "c")
 	tab := press(tui.KeyTab)
@@ -153,4 +156,8 @@ Window {
 	said("true false true", "true false")
 	s.Keys(t, press(tui.KeyF2))
 	said("true false true false", "true false true")
+	all := hits(t, both, 7)
+	if last := strings.Join(all[len(all)-2:], " "); last != "false true" {
+		t.Errorf("as its widgets were taken out the scopes said %q last; want the loss before the gain", last)
+	}
 }

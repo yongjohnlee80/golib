@@ -4,6 +4,7 @@ package widget_test
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -199,6 +200,100 @@ func TestPanesWithoutRoomUnderADrag(t *testing.T) {
 	h.barrier(sh)
 	h.tb.InjectResize(21, 3)
 	h.waitFor("the two as they were", func() bool { return h.row(0) == strings.Repeat("a", 10)+"│"+strings.Repeat("b", 10) })
+}
+
+// TestADragThatEndsOtherwise: what the borders were dragged to is told when the runtime takes the pointer back,
+// and when the least sizes change under the drag; not when another arrangement replaces it, whose own shares
+// stand. Nothing is ever shared out below a cell.
+func TestADragThatEndsOtherwise(t *testing.T) {
+	p, _ := threePanes()
+	var told []core.Arrangement
+	p.SetOnResized(func(a core.Arrangement) { told = append(told, a) })
+	sh := newShell(p)
+	h := startApp(t, sh, 32, 5) // 10 cells a column
+	h.onLoop(func() { _ = p.Arrange(cols("a", "b", "c")) })
+	h.barrier(sh)
+	drag := func() {
+		h.inject(tui.MouseEvent{Kind: tui.MousePress, Button: tui.MouseLeft, X: 10, Y: 1}, tui.MouseEvent{Kind: tui.MouseMotion, X: 7, Y: 1})
+		h.waitFor("the border dragged", func() bool { return strings.Index(h.row(0), "│") == 7 })
+	}
+	state := func() (n int, a core.Arrangement) {
+		h.barrier(sh)
+		h.onLoop(func() { n, a = len(told), p.Arrangement() })
+		return n, a
+	}
+	back := func() { h.onLoop(func() { _ = p.Arrange(cols("a", "b", "c")) }); h.barrier(sh) }
+
+	drag()
+	h.onLoop(func() { _ = p.Arrange(cols("a", "b")) })
+	if n, a := state(); n != 0 || a[0].Share != 1 || len(a) != 2 {
+		t.Errorf("another arrangement under a drag: told %d times, and %+v stands", n, a)
+	}
+	back()
+	drag()
+	h.inject(tui.FocusEvent{Terminal: true}) // the window loses the keyboard: the pointer is taken back
+	if n, a := state(); n != 1 || a[0].Share != 7 {
+		t.Errorf("the pointer taken back: told %d times, and %+v stands", n, a)
+	}
+	h.inject(tui.FocusEvent{Terminal: true, Gained: true})
+	back()
+	drag()
+	h.onLoop(func() {
+		p.SetMinimumWidth(9)
+		p.HandleAction(tui.ActionInvocation{Action: core.ResizeUpdateAction{At: tui.Point{X: 1, Y: 1}}})
+	})
+	if n, a := state(); n != 2 || a[0].Share != 7 {
+		t.Errorf("the least sizes changed: told %d times, and %+v stands", n, a)
+	}
+	for _, c := range cellsOf3(h) {
+		if c < 9 {
+			t.Errorf("a column has %d cells, under its least", c)
+		}
+	}
+	h.onLoop(func() {
+		huge := cols("a", "b", "c")
+		for i := range huge {
+			huge[i].Share = math.MaxFloat64
+		}
+		_ = p.Arrange(huge)
+	})
+	h.barrier(sh)
+	if got := cellsOf3(h); got != [3]int{10, 10, 10} {
+		t.Errorf("three equal shares as large as a number can be: %v cells", got)
+	}
+}
+
+// cellsOf3 is how many cells of the first row panes a, b and c have.
+func cellsOf3(h *harness) [3]int {
+	r := h.row(0)
+	return [3]int{strings.Count(r, "a"), strings.Count(r, "b"), strings.Count(r, "c")}
+}
+
+// TestPanesKeepTheFocusInASmallWindow: a window too small for the arrangement leaves the focus in the pane that
+// it still shows, not in the first thing beside the panes that takes it.
+func TestPanesKeepTheFocusInASmallWindow(t *testing.T) {
+	side, a, b := core.NewTextInput(), core.NewTextInput(), core.NewTextInput()
+	p := core.NewPanes([]core.Pane{{Key: "a", Content: a, Min: tui.Size{W: 15, H: 1}}, {Key: "b", Content: b, Min: tui.Size{W: 15, H: 1}}})
+	col := tui.NewFlex(tui.Vertical)
+	col.Add(side)
+	col.AddWeighted(p, 1)
+	sh := newShell(col)
+	h := startApp(t, sh, 41, 4)
+	h.onLoop(func() { _ = p.Arrange(cols("a", "b")) }) // a is the current one
+	h.barrier(sh)
+	h.inject(tab(), tab(), tab())
+	h.inject(typeString("in b")...)
+	h.barrier(sh)
+	h.tb.InjectResize(20, 4)
+	h.waitFor("a alone", func() bool { var alone bool; h.onLoop(func() { alone = p.Alone() }); return alone })
+	h.barrier(sh)
+	h.inject(typeString("in a")...)
+	h.barrier(sh)
+	var sv, av, bv string
+	h.onLoop(func() { sv, av, bv = side.Value(), a.Value(), b.Value() })
+	if sv != "" || av != "in a" || bv != "in b" {
+		t.Errorf("beside the panes %q, a %q, b %q; want the keys in a", sv, av, bv)
+	}
 }
 
 // TestPanesTakeTheFocusFromAPaneThatGoes: the focus in a pane that an arrangement leaves out goes to the

@@ -157,6 +157,7 @@ func (p *Panes) SetMinimumWidth(cells int) { p.setMin(func(m *tui.Size) { m.W = 
 func (p *Panes) SetMinimumHeight(cells int) { p.setMin(func(m *tui.Size) { m.H = max(cells, 0) }) }
 
 func (p *Panes) setMin(set func(*tui.Size)) {
+	p.endDrag() // the borders are still where the old sizes put them
 	for i := range p.panes {
 		set(&p.panes[i].Min)
 	}
@@ -205,7 +206,7 @@ func (p *Panes) Arrange(a Arrangement) error {
 	if err := p.check(a); err != nil {
 		return err
 	}
-	p.endDrag() // its border may be gone
+	_, _ = p.drag.End() // its border may be gone, and its arrangement is: there is nothing to tell of it
 	p.arr = a.Clone()
 	if !slices.Contains(a.Keys(), p.current) {
 		p.current = a[0].Rows[0].Key
@@ -287,6 +288,10 @@ func (p *Panes) fits(a Arrangement, size tui.Size) bool {
 func shareCells(n int, shares []float64, least []int) []int {
 	out := make([]int, len(shares))
 	held := make([]bool, len(shares)) // at its least
+	shares = slices.Clone(shares)
+	for i, most := 0, slices.Max(shares); i < len(shares); i++ {
+		shares[i] /= most // against the largest, so that no sum of them is infinite
+	}
 	for {
 		left, sum := n, 0.0
 		for i := range shares {
@@ -394,7 +399,7 @@ func (p *Panes) ListChildren() []tui.Component {
 // that takes it, it is left in place, for the layout's own repair.
 func (p *Panes) homeFocus() {
 	ctx := p.Context()
-	if ctx == nil {
+	if ctx == nil || ctx.FocusPending() { // it has been sent somewhere, and goes there with the next layout
 		return
 	}
 	shown := p.ListChildren()
@@ -433,7 +438,10 @@ func (p *Panes) Layout(c tui.Constraints) tui.Size {
 		}
 	}
 	// the commit stores it: Layout itself has no effect that outlives it
-	p.ctx.AfterLayout(panesCommitKey, func() { p.rects, p.borders, p.size, p.sized = rects, borders, size, true })
+	p.ctx.AfterLayout(panesCommitKey, func() {
+		p.rects, p.borders, p.size, p.sized = rects, borders, size, true
+		p.homeFocus() // the pane with the focus may have lost its room
+	})
 	return c.Constrain(size)
 }
 
@@ -531,6 +539,9 @@ func (p *Panes) moveBorder(b paneBorder, at tui.Point) {
 		}
 		left, right := p.rects[arr[b.col].Rows[0].Key], p.rects[arr[b.col+1].Rows[0].Key]
 		both := left.W + right.W
+		if both < p.minW(arr[b.col])+p.minW(arr[b.col+1]) {
+			return
+		}
 		w := min(max(at.X-left.X, p.minW(arr[b.col])), both-p.minW(arr[b.col+1]))
 		arr[b.col].Share, arr[b.col+1].Share = float64(w), float64(both-w)
 	} else {
@@ -540,6 +551,9 @@ func (p *Panes) moveBorder(b paneBorder, at tui.Point) {
 		}
 		top, under := p.rects[rows[b.row].Key], p.rects[rows[b.row+1].Key]
 		both := top.H + under.H
+		if both < p.minH(rows[b.row])+p.minH(rows[b.row+1]) {
+			return
+		}
 		h := min(max(at.Y-top.Y, p.minH(rows[b.row])), both-p.minH(rows[b.row+1]))
 		rows[b.row].Share, rows[b.row+1].Share = float64(h), float64(both-h)
 	}
@@ -555,22 +569,28 @@ func (p *Panes) setShares(arr Arrangement) {
 // endDrag ends the gesture where it is, and says so when the border has moved.
 func (p *Panes) endDrag() bool {
 	start, ok := p.drag.End()
-	if !ok {
-		return false
+	if ok {
+		p.tellMoved(start)
 	}
+	return ok
+}
+
+// tellMoved says the arrangement now, when it isn't the one that the gesture began from.
+func (p *Panes) tellMoved(start panesDrag) {
 	if !slices.EqualFunc(start.arr, p.arr, func(a, b PaneColumn) bool { return a.Share == b.Share && slices.Equal(a.Rows, b.Rows) }) {
 		if p.onResized != nil {
 			p.onResized(p.arr.Clone())
 		}
 		p.Publish(PanesResizedEvent{Owner: p.NodeID(), Arrangement: p.arr.Clone()})
 	}
-	return true
 }
 
-// HandleEvent forgets a gesture whose capture the runtime took back: what it reached stands.
+// HandleEvent ends a gesture whose capture the runtime took back: what it reached stands, and is told.
 func (p *Panes) HandleEvent(ev tui.Event) bool {
-	if _, ok := ev.(tui.PointerCaptureLostEvent); ok {
+	if _, ok := ev.(tui.PointerCaptureLostEvent); ok && p.drag.On {
+		start := p.drag.Start
 		p.drag.Lost()
+		p.tellMoved(start)
 	}
 	return false
 }

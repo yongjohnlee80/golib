@@ -151,6 +151,13 @@ func (a *App) unmountTree(n *node) {
 		a.focus.scopeStack = a.focus.scopeStack[:len(a.focus.scopeStack)-1]
 	}
 
+	dead := func(id NodeID) bool { return id != 0 && a.nodes[id] == nil }
+	if dead(focusedBefore) || dead(a.focus.bereft) {
+		a.focus.bereft = 0
+		if parent != nil {
+			a.focus.bereft = parent.id
+		}
+	}
 	if focusedBefore == 0 {
 		return // nothing was focused; unmount cannot steal focus
 	}
