@@ -33,7 +33,7 @@ Window {
     Flex {
         direction: Tui.Vertical
         TabStrip { id: strip }
-        Panes {
+        SplitPanes {
             id: panes; Layout.fillHeight: true; minimumWidth: 8
             Text { id: one; text: "first" }
             SignIn { id: two }
@@ -49,7 +49,7 @@ Window {
 		c, _ = p.Find("strip")
 		strip, ok := tuidecl.TabStripOf(c)
 		if panes == nil || !ok {
-			t.Fatal("the program finds no Panes, or no TabStrip")
+			t.Fatal("the program finds no SplitPanes, or no TabStrip")
 		}
 		strip.SetTabs([]core.StripTab{{ID: "1", Label: "alpha"}})
 		return nil
@@ -77,10 +77,11 @@ Window {
 // TestPanesChildrenNeedIds: a child without an id can't be arranged, and the refusal says so.
 func TestPanesChildrenNeedIds(t *testing.T) {
 	for body, want := range map[string]string{
-		`Panes { Text { id: a; text: "a" } Text { text: "b" } }`: "child 1 has none",
-		`Panes { }`:                       "at least one child",
+		`SplitPanes { }`:                  "at least one child",
 		`TabStrip { Text { text: "a" } }`: "its tabs are the host's",
-		`Panes { minimumWidth: -1; Text { id: a; text: "a" } }`: "whole number of cells",
+
+		`SplitPanes { Text { id: a; text: "a" } Text { text: "b" } }`: "child 1 has none",
+		`SplitPanes { minimumWidth: -1; Text { id: a; text: "a" } }`:  "whole number of cells",
 	} {
 		_, err := tuidecl.NewProgram(tuidecl.LayoutSource("main.qml", []byte("import tui 1.0\nWindow {\n"+body+"\n}")))
 		if err == nil || !strings.Contains(err.Error(), want) {

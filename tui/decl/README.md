@@ -99,7 +99,7 @@ change at runtime, which is what makes it bindable to a source.
 | `TableView` | golib's `cellCursor`, `sortable` (see below), `delegate` (a row cursor's cells: a `Text` template with a text and an optional colour, no id, handlers or children) | `model`, `currentIndex`; with a cell cursor (`cellCursor: true`), golib's `rowNumbers` (each row's number in a gutter), `copyFormat` (`"tsv"`, the default, or `"csv"`: what `y` copies), `rowCursor` (the cursor covers its whole row; `r` toggles it, and `y` then copies the row), `orderBy` (the sort as ORDER BY text), `filter` (the rows shown, as WHERE text) and `contextMenu` (a right-click menu of the host's rows) (see below) | `currentIndex`; with a cell cursor (`cellCursor: true`), golib's `orderBy`, `orderByError`, `filter` and `filterError` | `activated(index)`, `currentIndexChanged(index)`, golib's `contextMenuRequested(index, x, y)`, golib's `orderByChanged(orderBy)` (see below) | — |
 | `TableViewColumn` | `role`, `title`, `width`, `elideMode` | — | — | — | — |
 | `TabStrip` (golib's) | — (no declared children: its tabs are the host's, through `TabStripOf`), palette (as the `TabView`'s bar) | — | — | — | — |
-| `Panes` (golib's) | its children, each with an id; palette (`window` behind its borders, `mid` for their lines) | `minimumWidth`, `minimumHeight` (the least cells of every pane), `lines` (the borders as lines, the default, or blank: for children with frames of their own) | — | — | — |
+| `SplitPanes` (golib's) | its children, each with an id; palette (`window` behind its borders, `mid` for their lines) | `minimumWidth`, `minimumHeight` (the least cells of every pane), `lines` (the borders as lines, the default, or blank: for children with frames of their own) | — | — | — |
 | `TabView` | palette (the bar: `window`/`windowText` behind the titles, `button`/`buttonText` for each, `highlight`/`highlightedText` for the current one) | `currentIndex`, `windowButtons` (golib's: `_`, `+` and `x` side by side at the bar's right end, the title bar's minimize, maximize and close; default false) | `currentIndex`, `count` | `currentIndexChanged(index)`, `minimizeRequested` (`_`), `maximizeRequested` (`+`), `closeRequested` (`x`) | the bar's menu: `SetMenu(func(i int) []core.MenuItemModel)` on the node `Find` returns, from Go (≡ and a right press on a tab open it; a row's action is a `core.TabsMenuAction`) |
 | `Tab` | `title`; one child, its content | — | — | — | — |
 | `TreeView` | `textRole`, `badgeRole`, `delegate` (each node's row: a `Text` template, as a TableView's) | `model` (a tree model) | — | `activated(index)`, `expanded(index)`, `currentIndexChanged(index)` — an `Index` | `toggleExpanded(index)`, `setCurrentIndex(index)` |
@@ -202,11 +202,11 @@ the content stays mounted.
 `activeFocusChanged(active)` is raised once as focus comes within it, and once as it leaves: not for
 a move between two widgets in it, nor when the terminal itself loses the focus.
 
-**`Panes`** (golib's) — several contents side by side in columns, each column one above the other,
+**`SplitPanes`** (golib's) — several contents side by side in columns, each column one above the other,
 with borders that the pointer drags. The document declares what it can show; the host says which of it
 is shown, and where, by the children's ids:
 
-    Panes { id: panes; minimumWidth: 20; minimumHeight: 4
+    SplitPanes { id: panes; minimumWidth: 20; minimumHeight: 4
         Page { id: one }
         Page { id: two }
     }
