@@ -36,7 +36,10 @@ import (
 // app/os_windows.go it shows a window again that came up minimized unasked. v0.1.9 (2027-01-02, read
 // from v0.1.8, no Hangul typed) changes six lines of app/window.go: an Invalidate that comes while a
 // frame is drawn leads to another frame. That frame reports the editor's state as any other does.
-const verifiedGio = "v0.1.9"
+// v0.1.10 (2027-01-02, read from v0.1.9, no Hangul typed) changes Wayland's loop in app/os_wayland.go: a
+// wake that comes beside a clipboard read isn't lost, and the program's own close wakes the loop. What the
+// input method sends, and the order it is handed on in, is as it was. Its golang.org/x/text is v0.44.0.
+const verifiedGio = "v0.1.10"
 
 // The module requires exactly the Gio release the input-method handling was verified against.
 func TestGioIsTheVersionTheIMEContractWasVerifiedAgainst(t *testing.T) {

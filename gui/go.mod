@@ -3,22 +3,22 @@ module github.com/yongjohnlee80/golib/gui
 go 1.26.12
 
 require (
-	github.com/yongjohnlee80/golib v0.8.72
+	github.com/yongjohnlee80/golib v0.8.74
 	golang.org/x/image v0.45.0
 )
 
 require (
 	github.com/go-text/typesetting v0.3.5
-	github.com/yongjohnlee80/gio v0.1.9
+	github.com/yongjohnlee80/gio v0.1.10
 )
 
 require (
 	gioui.org/shader v1.0.9 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	golang.org/x/exp/shiny v0.0.0-20250408133849-7e4ce0ab07d0 // indirect
-	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
 
 // A nested module so a TUI-only golib user never resolves Gio or cgo (ADR 1791330692 §4.1).
