@@ -218,18 +218,18 @@ func TestRequestFocusIgnoredForNonFocusable(t *testing.T) {
 	}
 }
 
-// focusHearer is a container that writes down the focus news that reaches it, and whether the focus is
+// lossHearer is a container that writes down the focus news that reaches it, and whether the focus is
 // within it at that moment.
-type focusHearer struct {
+type lossHearer struct {
 	*Flex
 	name string
 	seen *callLog
 	ctx  *Context
 }
 
-func (f *focusHearer) Init(ctx *Context) { f.ctx = ctx; f.Flex.Init(ctx) }
+func (f *lossHearer) Init(ctx *Context) { f.ctx = ctx; f.Flex.Init(ctx) }
 
-func (f *focusHearer) HandleEvent(ev Event) bool {
+func (f *lossHearer) HandleEvent(ev Event) bool {
 	if e, ok := ev.(FocusEvent); ok {
 		f.seen.add(fmt.Sprintf("%s gained=%v within=%v", f.name, e.Gained, f.ctx.FocusWithin(f)))
 	}
@@ -243,7 +243,7 @@ func TestAncestorsHearOfAFocusTakenOutOfTheTree(t *testing.T) {
 	t.Parallel()
 	a, b, c := newFocusProbe("a", Size{W: 2, H: 1}), newFocusProbe("b", Size{W: 2, H: 1}), newFocusProbe("c", Size{W: 2, H: 1})
 	seen := &callLog{}
-	one, two := &focusHearer{Flex: NewFlex(Vertical), name: "one", seen: seen}, &focusHearer{Flex: NewFlex(Vertical), name: "two", seen: seen}
+	one, two := &lossHearer{Flex: NewFlex(Vertical), name: "one", seen: seen}, &lossHearer{Flex: NewFlex(Vertical), name: "two", seen: seen}
 	inner := NewFlex(Vertical) // taken out whole, the focused one in it
 	inner.Add(b)
 	one.Add(a, inner)
