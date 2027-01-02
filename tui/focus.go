@@ -3,7 +3,7 @@ package tui
 // focusState is the focused node and the scopes it moved through, the tree-mutation batch, and the
 // repairs waiting for a layout.
 type focusState struct {
-	focused    NodeID // 0 = none
+	focused NodeID // 0 = none
 	// bereft is the node whose subtree held the focused one as that was taken out of the tree: it and its
 	// ancestors have not heard of the loss yet (tellBereft); 0 for none
 	bereft     NodeID
