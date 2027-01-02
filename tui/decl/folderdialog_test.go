@@ -116,6 +116,35 @@ func TestSelectAnswersWithTheFieldAndTheFolder(t *testing.T) {
 	}
 }
 
+// TestSelectTakesTheHighlightedFolder: the path follows the cursor in the listing, so the folder highlighted is the one
+// chosen, without going into it; on a file, and on the way up, it is the folder listed.
+func TestSelectTakesTheHighlightedFolder(t *testing.T) {
+	down, up := tui.KeyEvent{Kind: tui.KeyPress, Code: tui.KeyDown}, tui.KeyEvent{Kind: tui.KeyPress, Code: tui.KeyUp}
+	for name, c := range map[string]struct {
+		keys []tui.Event
+		want string
+	}{
+		"the way up, as it opens": {nil, "/notes"},
+		"a folder":                {[]tui.Event{down}, "/notes/deep"},
+		"a file":                  {[]tui.Event{down, down}, "/notes"},
+		"and back":                {[]tui.Event{down, down, up}, "/notes/deep"},
+		"the way up again":        {[]tui.Event{down, up}, "/notes"},
+	} {
+		for _, async := range []bool{false, true} {
+			rec := &recorder{}
+			s := runFolderDialogOn(t, rec, files.FileSource{FS: notesFS, Root: "/", Async: async}, "", "")
+			s.WaitForText(t, "readme.txt")
+			s.Keys(t, decltest.Ctrl('j'), decltest.Ctrl('j')) // to the path, then the listing
+			s.Keys(t, c.keys...)
+			s.Keys(t, decltest.Rune('s'))
+			s.WaitFor(t, "the dialog closed", func(sc string) bool { return !strings.Contains(sc, "add a workspace") })
+			if got := rec.args(); len(got) != 2 || got[1].Raw != c.want {
+				t.Errorf("%s (async %v): App.use got %v, want %s", name, async, got, c.want)
+			}
+		}
+	}
+}
+
 // TestAFolderDialogRefusesAPathThatIsNotAFolder, and stays open; q closes it
 // from the listing.
 func TestAFolderDialogRefusesAPathThatIsNotAFolder(t *testing.T) {

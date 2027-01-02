@@ -86,8 +86,8 @@ type FileSaveView = files.FileSaveView
 
 // FileFolderView chooses a folder: a FileOpenView whose path field, titled
 // Folder, is the answer. The field FOLLOWS the listing — moving into a folder
-// writes it there — and a path typed in it, then Enter, lists that folder. The
-// folder chosen is the field's. Files are listed too, and previewed, so a
+// writes it there, and so does moving the cursor onto one — and a path typed in
+// it, then Enter, lists that folder. The folder chosen is the field's. Files are listed too, and previewed, so a
 // folder is seen for what is in it.
 //
 // Deprecated: use [files.FileFolderView], from github.com/yongjohnlee80/golib/tui/widget/files.

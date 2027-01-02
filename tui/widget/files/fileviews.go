@@ -895,8 +895,8 @@ func (s *typedStat) answer(r tui.TaskResult, owner tui.NodeID) bool {
 
 // FileFolderView chooses a folder: a FileOpenView whose path field, titled
 // Folder, is the answer. The field FOLLOWS the listing — moving into a folder
-// writes it there — and a path typed in it, then Enter, lists that folder. The
-// folder chosen is the field's. Files are listed too, and previewed, so a
+// writes it there, and so does moving the cursor onto one — and a path typed in
+// it, then Enter, lists that folder. The folder chosen is the field's. Files are listed too, and previewed, so a
 // folder is seen for what is in it.
 type FileFolderView struct {
 	core.Base
@@ -925,6 +925,18 @@ func NewFileFolderView(opts ...FileViewOption) *FileFolderView {
 		}
 		v.listing.path.say(v.listing.path.titleFor(k))
 	}
+	// the field follows the cursor too, as the user moves it: on a folder it holds that one, and on
+	// any other row the folder listed. So what is highlighted is what Select takes, and is read there.
+	shown := v.listing.list.onCursor
+	v.listing.setOnCursor(func(p string, folder bool) {
+		if list := v.listing.list; !list.arriving && !list.Loading() {
+			if !folder || p == path.Dir(list.Dir()) { // a file, or the way up
+				p = list.Dir()
+			}
+			v.field().follow(list.Source().Rooted(p))
+		}
+		shown(p, folder)
+	})
 	return v
 }
 
@@ -949,8 +961,8 @@ func (v *FileFolderView) checkThen(typed string, then func(p string, later bool)
 		f.say(bad)
 		return
 	}
-	if !list.Loading() && p == list.Dir() {
-		then(p, false) // the folder listed is one
+	if list.folderShown(p) {
+		then(p, false)
 		return
 	}
 	f.check(v.listing.Context(), list.Source(), p, func(k pathKind, later bool) {
@@ -963,8 +975,8 @@ func (v *FileFolderView) checkThen(typed string, then func(p string, later bool)
 }
 
 // folder is typed as an fs path of the source, when it is known to be a folder
-// there without a read of an async source: the folder listed is one, and so is
-// a path a check found to be. Of a source read on the loop, it asks the source.
+// there without a read of an async source: the folder listed is one, its rows
+// say which of them are, and so is a path a check found to be. Of a source read on the loop, it asks the source.
 func (v *FileFolderView) folder(typed string) (string, bool) {
 	f, list := v.field(), v.listing.list
 	p, _, ok := f.resolve(list.Source(), list.Dir(), typed)
@@ -975,7 +987,7 @@ func (v *FileFolderView) folder(typed string) (string, bool) {
 	if !src.async() {
 		return p, src.isDir(context.Background(), p)
 	}
-	if !list.Loading() && p == list.Dir() {
+	if list.folderShown(p) {
 		return p, true
 	}
 	k, known := f.stat.known(p)
