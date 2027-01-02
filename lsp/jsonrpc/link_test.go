@@ -317,6 +317,7 @@ func TestWhatIsNoMessageEndsTheConnection(t *testing.T) {
 		"many lines and no message": {strings.Repeat("Content-Type: x\r\n", 600), "Content-Type"},
 		"a length of 2 GiB":         {"Content-Length: 2147483648\r\n\r\n{}", "2147483648 bytes"},
 		"a length below nothing":    {"Content-Length: -5\r\n\r\n", "-5"},
+		"two lengths":               {"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}", "a second length"},
 		"no JSON":                   {"Content-Length: 5\r\n\r\nhello", "hello"},
 		"an id that is none":        {"Content-Length: 29\r\n\r\n" + `{"id":{},"method":"x","a":12}`, "method"},
 		"an empty object":           {"Content-Length: 2\r\n\r\n{}", "{}"},

@@ -631,6 +631,125 @@ func TestWhatTheServerRegisters(t *testing.T) {
 	})
 }
 
+// TestARefusedRegistration takes nothing in and nothing out, whichever of its patterns can't be read.
+func TestARefusedRegistration(t *testing.T) {
+	run(t, answering(), lsp.Ready, func(r *rig) {
+		d := r.open("a.go", "a", 1)
+		p, ctx := r.srv.Program(), context.Background()
+		watch := func(id string, patterns ...any) map[string]any {
+			var w []any
+			for _, g := range patterns {
+				w = append(w, map[string]any{"globPattern": g})
+			}
+			return map[string]any{"id": id, "method": "workspace/didChangeWatchedFiles", "registerOptions": map[string]any{"watchers": w}}
+		}
+		if err := p.Ask(ctx, "client/registerCapability", map[string]any{"registrations": []any{watch("w", "*.go")}}, nil); err != nil {
+			r.t.Fatal(err)
+		}
+		r.want("the first", "1 patterns")
+		formatting := func(pattern any) map[string]any {
+			return map[string]any{"id": "f", "method": "textDocument/formatting", "registerOptions": map[string]any{"documentSelector": []any{map[string]any{"pattern": pattern}}}}
+		}
+		many := make([]any, 10_001)
+		for i := range many {
+			many[i] = "*.go"
+		}
+		for what, second := range map[string]map[string]any{
+			"a set without an end":  watch("x", "*.go", "[a"),
+			"a folder that is none": watch("x", map[string]any{"baseUri": "https://x/y", "pattern": "*"}),
+			"a long pattern":        watch("x", strings.Repeat("a", 5000)),
+			"many patterns":         watch("x", many...),
+			"a selector's":          formatting("{a"),
+		} {
+			first := formatting("**/*.go")
+			first["id"] = "first"
+			err := p.Ask(ctx, "client/registerCapability", map[string]any{"registrations": []any{first, second}, "unregisterations": []any{map[string]string{"id": "w", "method": "workspace/didChangeWatchedFiles"}}}, nil)
+			var e *jsonrpc.Error
+			if !errors.As(err, &e) || e.Code != jsonrpc.InvalidParams {
+				r.t.Errorf("%s: %v", what, err)
+			}
+			if r.s.Can("textDocument/formatting", d) {
+				r.t.Errorf("%s: what stands before it holds", what)
+			}
+			r.want(what)
+		}
+		// more than are kept, in two requests: the second is refused, and "w" isn't taken out with it
+		register := func(off []any, on ...any) error {
+			return p.Ask(ctx, "client/registerCapability", map[string]any{"registrations": on, "unregisterations": off}, nil)
+		}
+		if err := register(nil, watch("big", many[:6000]...)); err != nil {
+			r.t.Fatal(err)
+		}
+		r.want("6000 more", "6001 patterns")
+		w := []any{map[string]string{"id": "w"}}
+		if err := register(w, watch("bigger", many[:6000]...)); err == nil {
+			r.t.Error("12000 patterns are kept")
+		}
+		r.want("refused")
+		if err := register(w); err != nil {
+			r.t.Error(err)
+		}
+		r.want("taken out", "6000 patterns")
+	})
+}
+
+// TestAServerThatSaysMoreThanIsHeard: while the caller is busy its log is left out, and of each file's diagnostics and
+// each token's progress the last stays; that is said once. One that fills the line with what can't be left out ends.
+func TestAServerThatSaysMoreThanIsHeard(t *testing.T) {
+	for _, files := range []int{3, 30_000} {
+		synctest.Test(t, func(t *testing.T) {
+			srv := answering()
+			r := &rig{t: t, srv: srv}
+			busy := make(chan struct{})
+			r.s = lsp.Start(lsp.Config{Name: "testls", Root: root, Launch: srv.Launch, Events: lsp.Events{
+				StateChanged: func(s lsp.State, err error) {
+					if r.tell("%v", s); s == lsp.Ready {
+						<-busy
+					}
+				},
+				Diagnostics: func(path string, _ uint64, l []lsp.Diagnostic) {
+					if files == 3 && len(l) > 0 {
+						r.tell("%s: %s", filepath.Base(path), l[0].Message)
+					}
+				},
+				Progress: func(p lsp.Progress) { r.tell("progress %s %s", p.Token, p.Message) },
+				Message:  func(m lsp.Message) { r.tell("message %s", m.Text) },
+			}})
+			synctest.Wait()
+			p := srv.Program()
+			for i := range 30_000 {
+				p.Say("window/logMessage", map[string]any{"type": 4, "message": "log"})
+				p.Say("$/progress", map[string]any{"token": i % 2, "value": map[string]any{"kind": "report", "message": fmt.Sprint(i)}})
+				p.Diagnose(at(fmt.Sprintf("%d.go", i%files)), lsp.Diagnostic{Message: fmt.Sprint(i)})
+			}
+			time.Sleep(time.Second / 2) // its last words are waited for
+			synctest.Wait()
+			if over := p.Ended(); over != (files > 3) {
+				t.Errorf("with %d files the server has ended: %t", files, over)
+			}
+			close(busy)
+			got := r.told()
+			if files == 3 {
+				last := slices.DeleteFunc(slices.Clone(got), func(s string) bool { return s == "message log" })
+				last = last[max(0, len(last)-5):]
+				slices.Sort(last)
+				want := []string{"0.go: 29997", "1.go: 29998", "2.go: 29999", "progress 0 29998", "progress 1 29999"}
+				if !slices.Equal(last, want) || len(got) > 25_000 {
+					t.Errorf("%d things were heard, and last %q", len(got), last)
+				}
+				if n := len(slices.DeleteFunc(slices.Clone(got), func(s string) bool { return !strings.Contains(s, "some of it is left out") })); n != 1 {
+					t.Errorf("that something is left out was said %d times", n)
+				}
+			} else if !slices.Contains(got, "waiting") {
+				t.Errorf("no end was told")
+			}
+			if err := r.s.Close(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 // TestTheVersionsOfDiagnostics are the caller's: that of the text they are for, though a newer one is there.
 func TestTheVersionsOfDiagnostics(t *testing.T) {
 	run(t, answering(), lsp.Ready, func(r *rig) {
@@ -698,8 +817,19 @@ func TestPlaces(t *testing.T) {
 			if got := d.Point(text, lsp.Position{Line: 9}); got != (lsp.Point{Line: 3, Byte: 3}) {
 				r.t.Errorf("%s: past the last line: %+v", encoding, got)
 			}
-			if got := d.Position(text, lsp.Point{Line: 1, Byte: 7}); got != want[2] && encoding == "utf-16" {
-				r.t.Errorf("within a character: %+v, want its start", got)
+			if got := d.Position(text, lsp.Point{Line: 1, Byte: 7}); got != want[2] {
+				r.t.Errorf("%s: within a character: %+v, want its start", encoding, got)
+			}
+			within := want[2]
+			within.Character++
+			if got := d.Point(text, within); got != (lsp.Point{Line: 1, Byte: 5}) {
+				r.t.Errorf("%s: within a character, back: %+v, want its start", encoding, got)
+			}
+			if got := d.Point(text, lsp.Position{Line: 1, Character: 1<<32 - 1}); got != (lsp.Point{Line: 1, Byte: 10}) {
+				r.t.Errorf("%s: the last place there can be in a line: %+v", encoding, got)
+			}
+			if got := d.Point(text, lsp.Position{Line: 1<<32 - 1}); got != (lsp.Point{Line: 3, Byte: 3}) {
+				r.t.Errorf("%s: the last line there can be: %+v", encoding, got)
 			}
 		})
 	}

@@ -498,6 +498,9 @@ func (c *Link) readFrame() ([]byte, error) {
 		name, value, ok := strings.Cut(text, ":")
 		switch {
 		case ok && strings.EqualFold(name, "Content-Length"):
+			if length >= 0 { // two: which one is meant nobody knows
+				return nil, fmt.Errorf("%w: a second length: %s", ErrProtocol, shown(line))
+			}
 			if length, err = strconv.ParseInt(strings.TrimSpace(value), 10, 64); err != nil || length < 0 {
 				return nil, fmt.Errorf("%w: %s", ErrProtocol, shown(line))
 			}

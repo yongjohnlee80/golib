@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,10 +27,29 @@ func TestPathsAndTheirAddresses(t *testing.T) {
 			}
 		}
 	}
-	for _, uri := range []string{"untitled:x", "https://a/b", ":"} {
-		if got, err := URIPath(uri); err == nil {
-			t.Errorf("%s is the path %s", uri, got)
+	for _, c := range []struct {
+		windows   bool
+		uri, path string
+	}{
+		{false, "file:///a/./b/../c.go", "/a/c.go"},
+		{false, "file://localhost/a.go", "/a.go"},
+		{true, "file://localhost/C:/a.go", `C:\a.go`},
+		{true, "file:///c:/a/../b.go", `C:\b.go`},
+		{true, "file://nas/share/x/../a.go", `\\nas\share\a.go`},
+	} {
+		if got, err := uriPath(c.uri, c.windows); err != nil || got != c.path {
+			t.Errorf("%s is %s (%v), want %s", c.uri, got, err, c.path)
 		}
+	}
+	for _, uri := range []string{"untitled:x", "https://a/b", ":", "file:", "file:a.go", "file://"} {
+		for _, windows := range []bool{false, true} {
+			if got, err := uriPath(uri, windows); err == nil {
+				t.Errorf("%s is the path %q", uri, got)
+			}
+		}
+	}
+	if got, err := uriPath("file://nas/a.go", false); err == nil {
+		t.Errorf("a file on another machine is %s here", got)
 	}
 }
 
@@ -61,7 +81,7 @@ func TestPatterns(t *testing.T) {
 			t.Errorf("%s for %s is %t", c.glob, c.path, got)
 		}
 	}
-	for _, glob := range []string{"{a", "[", "[]", "[z-a]"} {
+	for _, glob := range []string{"{a", "[", "[]", "[!]", "[z-a]", strings.Repeat("a", maxPattern+1)} {
 		if _, err := globRegexp(glob); err == nil {
 			t.Errorf("%s is a pattern", glob)
 		}

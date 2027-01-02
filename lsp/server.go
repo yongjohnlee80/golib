@@ -78,7 +78,8 @@ type Config struct {
 	Events                Events
 }
 
-// Events are what a caller hears. Each may be nil.
+// Events are what a caller hears. Each may be nil. Of a server that says more than the caller takes in, its log is left
+// out, and of a file's diagnostics and a token's progress all but the last; a Message says so, once.
 type Events struct {
 	// StateChanged is told of each state, with the error that led to Waiting or Failed: what ended the server, and the
 	// last that it wrote to its stderr.
@@ -87,6 +88,7 @@ type Events struct {
 	// back. version is the caller's count of the text they are for, 0 when the server doesn't say.
 	Diagnostics func(path string, version uint64, list []Diagnostic)
 	// Watch has every pattern of files that the server wants to hear of (Server.FilesChanged), in place of those before.
+	// A pattern may lie anywhere, outside Root too: what is watched of it is the caller's to decide.
 	Watch    func(patterns []Watch)
 	Progress func(Progress)
 	Message  func(Message)
@@ -137,20 +139,25 @@ type run struct {
 
 type registration struct {
 	method    string
-	selector  []selector
+	files     []fileFilter
 	patterns  []Watch
-	everyFile bool // no selector
+	everyFile bool // no filter
 }
 
-type selector struct {
-	Language string          `json:"language"`
-	Scheme   string          `json:"scheme"`
-	Pattern  json.RawMessage `json:"pattern"`
+// fileFilter is one of a selector's: which open files a method is for.
+type fileFilter struct {
+	language, scheme string
+	pattern          *Watch // nil for none
 }
 
 // Start starts the server. It returns at once, in Starting.
 func Start(c Config) *Server {
-	s := &Server{c: c, again: make(chan struct{}, 1), close: make(chan struct{}), hurry: make(chan struct{}), ended: make(chan struct{}), told: newTeller(), docs: map[string]*Doc{}}
+	s := &Server{c: c, again: make(chan struct{}, 1), close: make(chan struct{}), hurry: make(chan struct{}), ended: make(chan struct{}), docs: map[string]*Doc{}}
+	s.told = newTeller(func() {
+		if f := c.Events.Message; f != nil {
+			f(Message{Kind: MessageWarning, Text: c.Name + " says more than can be taken in: some of it is left out"})
+		}
+	})
 	go s.keep()
 	return s
 }
@@ -217,23 +224,17 @@ func (s *Server) canLocked(method string, d *Doc) bool {
 		}
 	}
 	for _, r := range s.run.registered {
-		if r.method == method && (r.everyFile || d != nil && slices.ContainsFunc(r.selector, d.selected)) {
+		if r.method == method && (r.everyFile || d != nil && slices.ContainsFunc(r.files, d.selected)) {
 			return true
 		}
 	}
 	return false
 }
 
-// selected is whether the file is one of a server's selector.
-func (d *Doc) selected(f selector) bool {
-	if f.Language != "" && f.Language != d.language || f.Scheme != "" && f.Scheme != "file" {
-		return false
-	}
-	if !given(f.Pattern) {
-		return true
-	}
-	w, err := readPattern(f.Pattern)
-	return err == nil && w.MatchPath(d.path)
+// selected is whether the file is one of the filter's.
+func (d *Doc) selected(f fileFilter) bool {
+	return (f.language == "" || f.language == d.language) && (f.scheme == "" || f.scheme == "file") &&
+		(f.pattern == nil || f.pattern.MatchPath(d.path))
 }
 
 // FilesChanged tells the server of files that changed on the disk: it reads there what isn't open.
@@ -420,7 +421,7 @@ func (s *Server) become(state State, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state, s.err = state, err
-	s.tellLocked(func() {
+	s.tellLocked("", 0, func() {
 		if f := s.c.Events.StateChanged; f != nil {
 			f(state, err)
 		}
@@ -512,7 +513,10 @@ func (s *Server) runOnce() (good time.Duration, err error) {
 	}
 	p.Kill()
 	r.conn.Close(errEnded)
-	last := words.after(lastWordsIn)
+	last := ""
+	if !asked {
+		last = words.after(lastWordsIn)
+	}
 	_ = p.Stdin().Close()
 	_ = p.Stdout().Close()
 	_ = p.Stderr().Close()
@@ -579,7 +583,7 @@ func (s *Server) sayHello(ctx context.Context, r *run) error {
 	}
 	r.can, r.hello = can, true
 	s.state, s.err = Ready, nil
-	s.tellLocked(func() {
+	s.tellLocked("", 0, func() {
 		if f := s.c.Events.StateChanged; f != nil {
 			f(Ready, nil)
 		}
@@ -619,7 +623,7 @@ func (s *Server) leave(r *run) {
 func (s *Server) forget(r *run, path string) {
 	if r.diagnosed[path] {
 		delete(r.diagnosed, path)
-		s.tellDiagnostics(path, 0, nil)
+		s.tellDiagnostics(path, 0, nil, 0)
 	}
 }
 
@@ -642,7 +646,7 @@ func (s *Server) heard(r *run, c *jsonrpc.Link, id *jsonrpc.ID, method string, p
 		_ = json.Unmarshal(params, &p)
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.tellLocked(func() {
+		s.tellLocked("", len(params), func() {
 			values := make([]any, len(p.Items))
 			for i, item := range p.Items {
 				if s.c.Settings != nil {
@@ -700,7 +704,7 @@ func (s *Server) says(r *run, method string, params json.RawMessage) {
 		} else {
 			delete(r.diagnosed, path)
 		}
-		s.tellDiagnostics(path, version, p.Diagnostics)
+		s.tellDiagnostics(path, version, p.Diagnostics, len(params))
 	case "$/progress":
 		var p struct {
 			Token json.RawMessage `json:"token"`
@@ -718,69 +722,120 @@ func (s *Server) says(r *run, method string, params json.RawMessage) {
 		if p.Value.Percentage != nil {
 			out.Percent = *p.Value.Percentage
 		}
-		s.tellLocked(func() { s.c.Events.Progress(out) })
+		s.tellLocked("progress "+out.Token, len(params), func() { s.c.Events.Progress(out) })
 	case "window/showMessage", "window/logMessage":
 		var p struct {
 			Type    MessageKind `json:"type"`
 			Message string      `json:"message"`
 		}
 		if json.Unmarshal(params, &p) == nil && s.c.Events.Message != nil {
-			s.tellLocked(func() { s.c.Events.Message(Message{p.Type, p.Message, method == "window/showMessage"}) })
+			key := keyLog
+			if method == "window/showMessage" {
+				key = "shown"
+			}
+			s.tellLocked(key, len(params), func() { s.c.Events.Message(Message{p.Type, p.Message, key != keyLog}) })
 		}
 	}
 }
 
-// register keeps what the server says, after its hello, that it can do or wants to hear of, or takes it back.
+// register keeps what the server says, after its hello, that it can do or wants to hear of, or takes it back. What it
+// can't read it refuses whole, and nothing of it holds.
 func (s *Server) register(r *run, params json.RawMessage) error {
+	refuse := func(err error) error { return &jsonrpc.Error{Code: jsonrpc.InvalidParams, Message: err.Error()} }
 	type item struct {
-		ID      string `json:"id"`
-		Method  string `json:"method"`
-		Options struct {
-			Selector []selector `json:"documentSelector"`
-			Watchers []struct {
-				Pattern json.RawMessage `json:"globPattern"`
-				Kind    *int            `json:"kind"`
-			} `json:"watchers"`
-		} `json:"registerOptions"`
+		ID      string          `json:"id"`
+		Method  string          `json:"method"`
+		Options json.RawMessage `json:"registerOptions"`
 	}
 	var p struct {
 		On  []item `json:"registrations"`
 		Off []item `json:"unregisterations"` // the protocol's own spelling
 	}
 	if err := json.Unmarshal(params, &p); err != nil {
-		return &jsonrpc.Error{Code: jsonrpc.InvalidParams, Message: err.Error()}
+		return refuse(err)
+	}
+	on := make([]registration, len(p.On))
+	for i, item := range p.On {
+		n, err := readRegistration(item.Method, item.Options)
+		if err != nil {
+			return refuse(fmt.Errorf("%s: %w", item.Method, err))
+		}
+		on[i] = n
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.run != r {
 		return nil
 	}
+	after := maps.Clone(r.registered)
 	watches := false
 	for _, i := range p.Off {
-		watches = watches || i.Method == watchMethod
-		delete(r.registered, i.ID)
+		watches = watches || after[i.ID].method == watchMethod
+		delete(after, i.ID)
 	}
-	for _, i := range p.On {
-		n := registration{method: i.Method, selector: i.Options.Selector, everyFile: i.Options.Selector == nil}
-		for _, w := range i.Options.Watchers {
-			pattern, err := readPattern(w.Pattern)
-			if err != nil {
-				return &jsonrpc.Error{Code: jsonrpc.InvalidParams, Message: err.Error()}
-			}
-			kind := 7
-			if w.Kind != nil {
-				kind = *w.Kind
-			}
-			pattern.Created, pattern.Changed, pattern.Deleted = kind&1 != 0, kind&2 != 0, kind&4 != 0
-			n.patterns = append(n.patterns, pattern)
-		}
-		watches = watches || i.Method == watchMethod
-		r.registered[i.ID] = n
+	for i, item := range p.On {
+		watches = watches || item.Method == watchMethod || after[item.ID].method == watchMethod
+		after[item.ID] = on[i]
 	}
+	n := 0
+	for _, reg := range after {
+		n += 1 + len(reg.files) + len(reg.patterns)
+	}
+	if n > maxPatterns {
+		return refuse(fmt.Errorf("%d registrations and patterns are more than the %d that are kept", n, maxPatterns))
+	}
+	r.registered = after
 	if watches {
 		s.tellWatches(r)
 	}
 	return nil
+}
+
+func readRegistration(method string, options json.RawMessage) (registration, error) {
+	var o struct {
+		Selector []struct {
+			Language string          `json:"language"`
+			Scheme   string          `json:"scheme"`
+			Pattern  json.RawMessage `json:"pattern"`
+		} `json:"documentSelector"`
+		Watchers []struct {
+			Pattern json.RawMessage `json:"globPattern"`
+			Kind    *int            `json:"kind"`
+		} `json:"watchers"`
+	}
+	if given(options) {
+		if err := json.Unmarshal(options, &o); err != nil {
+			return registration{}, err
+		}
+	}
+	if len(o.Selector)+len(o.Watchers) > maxPatterns {
+		return registration{}, fmt.Errorf("%w: %d at once", errPattern, len(o.Selector)+len(o.Watchers))
+	}
+	n := registration{method: method, everyFile: o.Selector == nil}
+	for _, f := range o.Selector {
+		filter := fileFilter{language: f.Language, scheme: f.Scheme}
+		if given(f.Pattern) {
+			w, err := readPattern(f.Pattern)
+			if err != nil {
+				return registration{}, err
+			}
+			filter.pattern = &w
+		}
+		n.files = append(n.files, filter)
+	}
+	for _, f := range o.Watchers {
+		w, err := readPattern(f.Pattern)
+		if err != nil {
+			return registration{}, err
+		}
+		kind := 7
+		if f.Kind != nil {
+			kind = *f.Kind
+		}
+		w.Created, w.Changed, w.Deleted = kind&1 != 0, kind&2 != 0, kind&4 != 0
+		n.patterns = append(n.patterns, w)
+	}
+	return n, nil
 }
 
 const watchMethod = "workspace/didChangeWatchedFiles"
@@ -817,9 +872,9 @@ func readPattern(raw json.RawMessage) (Watch, error) {
 
 // ---- telling the caller ----
 
-func (s *Server) tellDiagnostics(path string, version uint64, list []Diagnostic) {
+func (s *Server) tellDiagnostics(path string, version uint64, list []Diagnostic, size int) {
 	if f := s.c.Events.Diagnostics; f != nil {
-		s.tellLocked(func() { f(path, version, list) })
+		s.tellLocked("file "+path, size, func() { f(path, version, list) })
 	}
 }
 
@@ -832,24 +887,49 @@ func (s *Server) tellWatches(r *run) {
 	for _, id := range slices.Sorted(maps.Keys(r.registered)) {
 		all = append(all, r.registered[id].patterns...)
 	}
-	s.tellLocked(func() { f(all) })
+	s.tellLocked("watch", 0, func() { f(all) })
 }
 
-// tellLocked puts f in the line of what the caller hears. Under s.mu, which makes the line's order the order of what
-// happened.
-func (s *Server) tellLocked(f func()) { s.told.put(f) }
+// tellLocked puts f in the line of what the caller hears: see told for key and size. Under s.mu, which makes the line's
+// order the order of what happened. A server that fills the line all the same is ended, as a crash does.
+func (s *Server) tellLocked(key string, size int, f func()) {
+	if !s.told.put(told{key, size, f}) && s.run != nil {
+		s.run.conn.Close(errFlood)
+	}
+}
+
+// errFlood is why a connection is closed whose program says too much.
+var errFlood = errors.New("it says more than can be taken in")
+
+// told is something the caller is to hear. In a line that is too long, of those with one key only the last stays, and
+// none of the log (keyLog). One without a key always stays.
+type told struct {
+	key  string
+	size int // about how many bytes it holds
+	f    func()
+}
+
+const (
+	keyLog   = "log"
+	maxTold  = 20_000   // in the line; past either it is made shorter
+	maxBytes = 64 << 20 // and then half of it is the most that may be left
+)
 
 // teller calls functions one at a time in the order they were given, on a goroutine of its own.
 type teller struct {
+	lost func() // called once, in the line, after the first that were left out
+
 	mu    sync.Mutex
-	queue []func()
+	queue []told
+	bytes int
+	said  bool // lost
 	last  bool
 	wake  chan struct{}
 	done  chan struct{}
 }
 
-func newTeller() *teller {
-	t := &teller{wake: make(chan struct{}, 1), done: make(chan struct{})}
+func newTeller(lost func()) *teller {
+	t := &teller{lost: lost, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	go func() {
 		defer close(t.done)
 		for range t.wake {
@@ -863,24 +943,51 @@ func newTeller() *teller {
 					}
 					break
 				}
-				f := t.queue[0]
-				t.queue[0] = nil
+				one := t.queue[0]
+				t.queue[0] = told{}
 				t.queue = t.queue[1:]
+				t.bytes -= one.size
 				t.mu.Unlock()
-				f()
+				one.f()
 			}
 		}
 	}()
 	return t
 }
 
-func (t *teller) put(f func()) {
+// put adds to the line, and never waits. It is false when the line is too long though all that may be was left out.
+func (t *teller) put(one told) bool {
 	t.mu.Lock()
-	if !t.last {
-		t.queue = append(t.queue, f)
+	defer t.mu.Unlock()
+	if t.last {
+		return true
 	}
-	t.mu.Unlock()
+	t.queue = append(t.queue, one)
+	t.bytes += one.size
 	t.ring()
+	return len(t.queue) <= maxTold && t.bytes <= maxBytes || t.shorten()
+}
+
+// shorten leaves out what may be, under t.mu. It is false when more than half of what the line may hold is left.
+func (t *teller) shorten() bool {
+	later := map[string]bool{}
+	var kept []told
+	t.bytes = 0
+	for _, one := range slices.Backward(t.queue) {
+		if one.key == keyLog || one.key != "" && later[one.key] {
+			continue
+		}
+		later[one.key] = true
+		kept = append(kept, one)
+		t.bytes += one.size
+	}
+	slices.Reverse(kept)
+	if len(kept) < len(t.queue) && !t.said {
+		t.said = true
+		kept = append(kept, told{f: t.lost})
+	}
+	t.queue = kept
+	return len(t.queue) <= maxTold/2 && t.bytes <= maxBytes/2
 }
 
 func (t *teller) ring() {

@@ -36,38 +36,37 @@ func line(text []byte, n int) ([]byte, bool) {
 	return text, true
 }
 
-// character is how many of the encoding's units stand before byte n of a line.
-func character(encoding string, line []byte, n int) uint32 {
-	n = max(0, min(n, len(line)))
-	if encoding == encodingUTF8 {
-		return uint32(n)
+// units is how many of the encoding's units a character has: size bytes of UTF-8.
+func units(encoding string, r rune, size int) uint64 {
+	switch {
+	case encoding == encodingUTF8:
+		return uint64(size)
+	case r > 0xFFFF:
+		return 2
 	}
-	units := 0
-	for i := 0; i < n; {
-		r, size := utf8.DecodeRune(line[i:])
-		if i+size > n {
-			break // n is within a character: its start
-		}
-		if units++; r > 0xFFFF {
-			units++
-		}
-		i += size
-	}
-	return uint32(units)
+	return 1
 }
 
-// byteAt is the byte of a line that the encoding's unit n stands at, its end for one past it.
-func byteAt(encoding string, line []byte, n uint32) int {
-	if encoding == encodingUTF8 {
-		return min(int(n), len(line))
+// character is how many of the encoding's units stand before byte n of a line; within a character, before that.
+func character(encoding string, line []byte, n int) uint32 {
+	count := uint64(0)
+	for i := 0; i < len(line); {
+		r, size := utf8.DecodeRune(line[i:])
+		if i += size; i > n {
+			break
+		}
+		count += units(encoding, r, size)
 	}
-	i, units := 0, 0
+	return uint32(count)
+}
+
+// byteAt is the byte of a line that the encoding's unit n stands at: its end for one past it, and the start of the
+// character that the unit is within.
+func byteAt(encoding string, line []byte, n uint32) int {
+	count, i := uint64(0), 0
 	for i < len(line) {
 		r, size := utf8.DecodeRune(line[i:])
-		if units++; r > 0xFFFF {
-			units++
-		}
-		if units > int(n) {
+		if count += units(encoding, r, size); count > uint64(n) {
 			break
 		}
 		i += size
@@ -91,7 +90,10 @@ func (d *Doc) Position(text []byte, p Point) Position {
 // Point is the server's pos as a place in text. One past a line's end is its end, and one past the last line is the
 // text's end.
 func (d *Doc) Point(text []byte, pos Position) Point {
-	l, ok := line(text, int(pos.Line))
+	l, ok := []byte(nil), false
+	if uint64(pos.Line) <= uint64(len(text)) { // more lines than bytes there are not, nor does an int hold them everywhere
+		l, ok = line(text, int(pos.Line))
+	}
 	if !ok {
 		return Point{Line: bytes.Count(text, []byte("\n")), Byte: len(text) - 1 - bytes.LastIndexByte(text, '\n')}
 	}
@@ -170,8 +172,9 @@ func pathURI(p string, windows bool) string {
 	return u.String()
 }
 
-// URIPath is the path of an address of a file's, spelled one way however the address is. Any other address is an
-// error.
+// URIPath is the path of an address of a file's, spelled one way however the address is: cleaned, and with a drive's
+// letter as a capital. Another kind of address, one without a path, and, but on Windows, one on another machine are
+// errors.
 func URIPath(uri string) (string, error) { return uriPath(uri, runtime.GOOS == "windows") }
 
 func uriPath(uri string, windows bool) (string, error) {
@@ -182,13 +185,21 @@ func uriPath(uri string, windows bool) (string, error) {
 	if u.Scheme != "file" {
 		return "", fmt.Errorf("lsp: %.100q is no file's address", uri)
 	}
-	if !windows {
-		return u.Path, nil
+	if !strings.HasPrefix(u.Path, "/") {
+		return "", fmt.Errorf("lsp: %.100q has no path", uri)
 	}
-	p := u.Path
-	if u.Host != "" {
-		p = "//" + u.Host + p
-	} else {
+	p, host := path.Clean(u.Path), u.Host
+	if strings.EqualFold(host, "localhost") {
+		host = ""
+	}
+	switch {
+	case !windows && host != "":
+		return "", fmt.Errorf("lsp: %.100q is on another machine", uri)
+	case !windows:
+		return p, nil
+	case host != "":
+		p = "//" + host + p
+	default:
 		p = strings.TrimPrefix(p, "/")
 	}
 	return onePath(strings.ReplaceAll(p, "/", `\`), true), nil
@@ -240,10 +251,18 @@ func (w Watch) MatchPath(file string) bool {
 	return w.re.MatchString(p)
 }
 
+const (
+	maxPattern  = 4 << 10 // bytes in one
+	maxPatterns = 10_000  // of one server, a registration counted as one too
+)
+
 var errPattern = errors.New("lsp: a pattern that is none")
 
 // globRegexp is a pattern of the protocol's as a regular expression for a path with slashes.
 func globRegexp(glob string) (*regexp.Regexp, error) {
+	if len(glob) > maxPattern {
+		return nil, fmt.Errorf("%w: it has %d bytes", errPattern, len(glob))
+	}
 	var b strings.Builder
 	b.WriteString("^")
 	group := 0
@@ -278,6 +297,9 @@ func globRegexp(glob string) (*regexp.Regexp, error) {
 				return nil, errPattern
 			}
 			set, not := strings.CutPrefix(rest[1:end], "!")
+			if set == "" {
+				return nil, errPattern
+			}
 			b.WriteString("[")
 			if not {
 				b.WriteString("^/")
