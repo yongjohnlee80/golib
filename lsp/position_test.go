@@ -35,6 +35,8 @@ func TestPathsAndTheirAddresses(t *testing.T) {
 		{false, "file://localhost/a.go", "/a.go"},
 		{true, "file://localhost/C:/a.go", `C:\a.go`},
 		{true, "file:///c:/a/../b.go", `C:\b.go`},
+		{true, "file:///c%3A/", `C:\`},
+		{true, "file:///C:", `C:\`},
 		{true, "file://nas/share/x/../a.go", `\\nas\share\a.go`},
 	} {
 		if got, err := uriPath(c.uri, c.windows); err != nil || got != c.path {

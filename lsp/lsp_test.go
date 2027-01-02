@@ -551,6 +551,53 @@ func TestCloseOfAServerThatDoesntAnswer(t *testing.T) {
 	run(t, srv, lsp.Starting, func(*rig) {})
 }
 
+// TestAServerWithDiagnosticsForTooManyFiles is ended, though its caller hears each at once; what it said is taken back.
+func TestAServerWithDiagnosticsForTooManyFiles(t *testing.T) {
+	run(t, answering(), lsp.Ready, func(r *rig) {
+		p := r.srv.Program()
+		say := func(from, to int) {
+			for i := from; i < to; i++ {
+				if p.Diagnose(at(fmt.Sprintf("%d.go", i)), lsp.Diagnostic{Message: "bad"}); i%500 == 0 {
+					synctest.Wait()
+				}
+			}
+			synctest.Wait()
+		}
+		say(0, 10_000)
+		say(0, 10) // no new ones
+		r.told()
+		if state, err := r.s.State(); state != lsp.Ready {
+			t.Fatalf("with 10,000 files it is %v: %v", state, err)
+		}
+		say(10_000, 10_001)
+		time.Sleep(time.Second / 2)
+		got := r.told()
+		if last := got[len(got)-1]; len(got) != 10_001 || !strings.HasPrefix(last, "waiting: testls: it says more than can be taken in") {
+			t.Errorf("one more: %d things were told, the last %q", len(got), last)
+		}
+	})
+}
+
+// TestTheLastWords of a server that ends are waited for a moment, also when its stderr stays open; not at a Close.
+func TestTheLastWords(t *testing.T) {
+	srv := answering()
+	srv.Lingers = true
+	run(t, srv, lsp.Ready, func(r *rig) {
+		r.srv.Program().End(errors.New("exit status 3"), "no space left")
+		time.Sleep(300 * time.Millisecond)
+		r.want("the end", "waiting: testls: exit status 3\nno space left")
+		time.Sleep(time.Second)
+		r.want("the next", "starting", "ready")
+		began := time.Now()
+		if err := r.s.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+		if took := time.Since(began); took != 0 {
+			t.Errorf("a Close of a server that ends at once took %v", took)
+		}
+	})
+}
+
 // TestWhatTheServerAsks is answered, also while the client waits for it.
 func TestWhatTheServerAsks(t *testing.T) {
 	srv := answering()

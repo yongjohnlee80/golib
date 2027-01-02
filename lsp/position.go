@@ -200,7 +200,9 @@ func uriPath(uri string, windows bool) (string, error) {
 	case host != "":
 		p = "//" + host + p
 	default:
-		p = strings.TrimPrefix(p, "/")
+		if p = strings.TrimPrefix(p, "/"); len(p) == 2 && p[1] == ':' {
+			p += "/" // the drive's root: without it, the drive's current folder
+		}
 	}
 	return onePath(strings.ReplaceAll(p, "/", `\`), true), nil
 }

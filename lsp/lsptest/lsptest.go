@@ -37,6 +37,8 @@ type Server struct {
 	Refuse func(start int) error
 	// Silent makes a program that answers nothing and ends only when it is killed.
 	Silent bool
+	// Lingers makes a program whose stderr stays open after its end, as one does that something it started holds.
+	Lingers bool
 
 	mu       sync.Mutex
 	programs []*Program
@@ -148,8 +150,10 @@ func (p *Program) End(err error, words ...string) {
 		p.errs.put(strings.Join(words, "\n"))
 		close(p.gone)
 		p.conn.Close(nil)
-		for _, e := range []*pipe{p.in, p.out, p.errs} {
-			e.end()
+		p.in.end()
+		p.out.end()
+		if !p.s.Lingers {
+			p.errs.end()
 		}
 	})
 }

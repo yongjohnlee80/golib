@@ -78,8 +78,10 @@ type Config struct {
 	Events                Events
 }
 
-// Events are what a caller hears. Each may be nil. Of a server that says more than the caller takes in, its log is left
-// out, and of a file's diagnostics and a token's progress all but the last; a Message says so, once.
+// Events are what a caller hears. Each may be nil, and has to return at once: what comes meanwhile waits. Of a server
+// that says more than the caller takes in, its log is left out, and of a file's diagnostics, a token's progress and the
+// shown messages all but the last; a Message says so, once. From then on a progress may come without its begin. A
+// server that fills the line all the same, or has diagnostics for more than 10,000 files, is ended as a crash does.
 type Events struct {
 	// StateChanged is told of each state, with the error that led to Waiting or Failed: what ended the server, and the
 	// last that it wrote to its stderr.
@@ -700,6 +702,10 @@ func (s *Server) says(r *run, method string, params json.RawMessage) {
 			}
 		}
 		if len(p.Diagnostics) > 0 {
+			if !r.diagnosed[path] && len(r.diagnosed) == maxFiles {
+				r.conn.Close(errFlood)
+				return
+			}
 			r.diagnosed[path] = true
 		} else {
 			delete(r.diagnosed, path)
@@ -754,9 +760,9 @@ func (s *Server) register(r *run, params json.RawMessage) error {
 	if err := json.Unmarshal(params, &p); err != nil {
 		return refuse(err)
 	}
-	on := make([]registration, len(p.On))
+	on, left := make([]registration, len(p.On)), maxPatterns
 	for i, item := range p.On {
-		n, err := readRegistration(item.Method, item.Options)
+		n, err := readRegistration(item.Method, item.Options, &left)
 		if err != nil {
 			return refuse(fmt.Errorf("%s: %w", item.Method, err))
 		}
@@ -791,7 +797,8 @@ func (s *Server) register(r *run, params json.RawMessage) error {
 	return nil
 }
 
-func readRegistration(method string, options json.RawMessage) (registration, error) {
+// readRegistration reads one; left is how many more registrations and patterns may be read.
+func readRegistration(method string, options json.RawMessage, left *int) (registration, error) {
 	var o struct {
 		Selector []struct {
 			Language string          `json:"language"`
@@ -808,8 +815,8 @@ func readRegistration(method string, options json.RawMessage) (registration, err
 			return registration{}, err
 		}
 	}
-	if len(o.Selector)+len(o.Watchers) > maxPatterns {
-		return registration{}, fmt.Errorf("%w: %d at once", errPattern, len(o.Selector)+len(o.Watchers))
+	if *left -= 1 + len(o.Selector) + len(o.Watchers); *left < 0 {
+		return registration{}, fmt.Errorf("more than %d registrations and patterns at once", maxPatterns)
 	}
 	n := registration{method: method, everyFile: o.Selector == nil}
 	for _, f := range o.Selector {
@@ -913,6 +920,8 @@ const (
 	keyLog   = "log"
 	maxTold  = 20_000   // in the line; past either it is made shorter
 	maxBytes = 64 << 20 // and then half of it is the most that may be left
+
+	maxFiles = 10_000 // that one server has diagnostics for
 )
 
 // teller calls functions one at a time in the order they were given, on a goroutine of its own.
@@ -922,6 +931,8 @@ type teller struct {
 	mu    sync.Mutex
 	queue []told
 	bytes int
+	most  int  // it is made shorter past these: what a shortening has left and half of what is kept is added to
+	mostB int  // it before the next, so that a line which can't be made shorter isn't gone through at each word
 	said  bool // lost
 	last  bool
 	wake  chan struct{}
@@ -929,7 +940,7 @@ type teller struct {
 }
 
 func newTeller(lost func()) *teller {
-	t := &teller{lost: lost, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	t := &teller{lost: lost, most: maxTold, mostB: maxBytes, wake: make(chan struct{}, 1), done: make(chan struct{})}
 	go func() {
 		defer close(t.done)
 		for range t.wake {
@@ -965,7 +976,7 @@ func (t *teller) put(one told) bool {
 	t.queue = append(t.queue, one)
 	t.bytes += one.size
 	t.ring()
-	return len(t.queue) <= maxTold && t.bytes <= maxBytes || t.shorten()
+	return len(t.queue) <= t.most && t.bytes <= t.mostB || t.shorten()
 }
 
 // shorten leaves out what may be, under t.mu. It is false when more than half of what the line may hold is left.
@@ -987,6 +998,7 @@ func (t *teller) shorten() bool {
 		kept = append(kept, told{f: t.lost})
 	}
 	t.queue = kept
+	t.most, t.mostB = max(maxTold, len(kept)+maxTold/2), max(maxBytes, t.bytes+maxBytes/2)
 	return len(t.queue) <= maxTold/2 && t.bytes <= maxBytes/2
 }
 
