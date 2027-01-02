@@ -85,8 +85,8 @@ func (c *EditorCore) restore(s textSnap) {
 // lines changed, the cursor is revealed, and the change is published. Inside a Batch the
 // notification waits for the batch's end.
 func (c *EditorCore) edited() {
+	c.rev = c.newRevision() // first: the other editors' views, which followEdits asks, are laid by it
 	c.followEdits()
-	c.rev = c.newRevision()
 	if c.batch > 0 {
 		c.batchEdited = true
 		return

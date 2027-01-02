@@ -233,11 +233,11 @@ func CoreInitialText(s string) CoreOption {
 	return func(c *EditorCore) {
 		c.hist.reset()
 		c.buf.SetValue(s)
-		c.followEdits() // its reset now, or the first edit would take it for a later one
-		if c.given {    // no one has read the text of a buffer the editor made itself just now
+		if c.given { // no one has read the text of a buffer the editor made itself just now
 			c.rev = c.newRevision() // unmodified, as SetValue leaves it
 			c.savedRev = c.rev
 		}
+		c.followEdits() // its reset now, or the first edit would take it for a later one
 		c.buf.Ln, c.buf.Col = 0, 0
 	}
 }
@@ -454,9 +454,9 @@ func (c *EditorCore) SetValue(s string) {
 	c.resetInput()
 	c.hist.reset()
 	c.buf.SetValue(s)
-	c.followEdits()         // a new document: no marks
 	c.rev = c.newRevision() // a new document, unmodified: the text it was given is its saved state
 	c.savedRev = c.rev
+	c.followEdits() // and no marks
 	if c.sourceFactory != nil {
 		c.renewSource()
 	}
