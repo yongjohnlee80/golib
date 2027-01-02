@@ -220,10 +220,34 @@ func followEditor(o *EditorCore, e txt.LineEdit) {
 		first, _ := v.VisibleLines()
 		top := txt.Pos{Ln: first}
 		followCursorPos(&top, e)
-		if d := top.Ln - first; d != 0 {
-			v.ScrollLines(d) // the same text stays at the top of the view
+		if top.Ln != first {
+			moveTop(v, first, top.Ln, true) // the same text stays at the top of the view
 		}
 	}
+}
+
+// moveTop makes line to the first shown in place of line first, keeping how far the view is scrolled into it, or from
+// its start. ScrollLines goes by what the view scrolls by, which in the Rendered view is rows, and a line may have
+// several.
+func moveTop(v EditorViewport, first, to int, keepIn bool) {
+	l, ok := v.(*cellLayout)
+	if !ok {
+		v.ScrollLines(to - first)
+		return
+	}
+	m := l.ed.rowMap()
+	if m.r == nil {
+		v.ScrollLines(to - first)
+		return
+	}
+	in := 0
+	if keepIn {
+		in = l.topIn
+	}
+	to = max(0, min(to, len(m.lines)-1))
+	l.top, l.topIn = m.r.atRow(max(0, min(m.r.topRow(to)+in, len(m.r.rows)-l.h)))
+	l.ed.topMoved()
+	l.ed.MarkDirty()
 }
 
 // followPlace moves an editor's place in a buffer it is not showing.

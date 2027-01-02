@@ -2,6 +2,7 @@ package editor
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yongjohnlee80/golib/tui"
@@ -48,24 +49,38 @@ func TestAnEditReachesARenderedViewOfTheSameBuffer(t *testing.T) {
 				}
 			}
 		}
-		a.core.SetValue("# A\n\nalpha\n\nbeta\n\ngamma\n\ndelta\n\nlast\n")
+		long := strings.Repeat("word ", 30) // four rows
+		a.core.SetValue("# A\n\n" + long + "\n\nbeta\n\ngamma\n\ndelta\n\nlast\n\n" + long + "\n\n" + long)
 		look("another document")
-		b.core.layout.(EditorViewport).ScrollLines(6)
-		top, _ := b.core.layout.(EditorViewport).VisibleLines()
-		if _, err := a.core.Replace(TextRange{}, "one\n\ntwo\n\n"); err != nil {
+		b.core.SetLine(6, 0)
+		b.SetTopLine(6)
+		top := b.TopLine()
+		if top != 6 {
+			t.Fatalf("the other's top line is %d, want 6", top)
+		}
+		if _, err := a.core.Replace(TextRange{}, "one\n\n"+long+"\n\n"); err != nil {
 			t.Fatal(err)
 		}
 		look("lines before the other's top")
-		if now, _ := b.core.layout.(EditorViewport).VisibleLines(); now != top+4 {
+		if now := b.TopLine(); now != top+4 {
 			t.Errorf("the other's top line was %d and is %d, want its text's", top, now)
 		}
 		a.core.doUndo()
 		look("undone")
-		if now, _ := b.core.layout.(EditorViewport).VisibleLines(); now != top {
+		if now := b.TopLine(); now != top {
 			t.Errorf("undone, the other's top line is %d, want %d", now, top)
 		}
 		a.core.doRedo()
 		look("done again")
+		if now := b.TopLine(); now != top+4 {
+			t.Errorf("done again, the other's top line is %d, want %d", now, top+4)
+		}
+		shared := b.core.Buffer()
+		b.core.SetBuffer(NewBuffer())
+		b.core.SetBuffer(shared)
+		if now := b.TopLine(); now != top+4 {
+			t.Errorf("after another buffer was shown, the other's top line is %d, want %d", now, top+4)
+		}
 		if err := a.core.Batch(func() error {
 			_, err := a.core.Replace(TextRange{From: TextPos{Line: 2}, To: TextPos{Line: 9}}, "")
 			return err

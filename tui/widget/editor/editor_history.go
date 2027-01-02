@@ -43,11 +43,6 @@ func (c *EditorCore) restore(s textSnap) {
 	lo, hi, span := replayed(b.Lines, s.ops)
 	blk := changedBlock(b.Lines, lo, hi, span)
 	c.marks.apply(blk)
-	for _, o := range c.editors { // the other editors showing the buffer, and the places left in it, move as the marks
-		if o != c {
-			followEditor(o, blk)
-		}
-	}
 	for ed, p := range c.places {
 		c.places[ed] = followPlace(p, blk)
 	}
@@ -76,7 +71,12 @@ func (c *EditorCore) restore(s textSnap) {
 	if c.keys.modal {
 		c.clampNormal()
 	}
-	c.rev = s.rev // the snapshot's revision, not a new one: Modified compares it with the saved
+	c.rev = s.rev                 // the snapshot's revision, not a new one: Modified compares it with the saved
+	for _, o := range c.editors { // the other editors showing the buffer move as the marks did, over the text as it is now
+		if o != c {
+			followEditor(o, blk)
+		}
+	}
 	c.changeCount++
 	c.notifyEdited()
 }
