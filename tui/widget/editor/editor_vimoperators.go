@@ -199,7 +199,7 @@ func (c *EditorCore) applyOp(op Action, r opRange) {
 	case ActOutdentPrefix:
 		c.applyShift(-1, r)
 	case ActYankPrefix:
-		if !c.reg.yankAllowed() {
+		if !c.canYank {
 			return
 		}
 		text := b.TextIn(r.lo, r.hiEx)

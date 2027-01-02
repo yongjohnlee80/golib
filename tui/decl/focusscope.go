@@ -30,6 +30,9 @@ import (
 // lays out the FocusScope, so Layout and Dock properties are written on it, as in Qt, not on its
 // content: wrapping an item moves them to the scope.
 //
+// activeFocusChanged(active) says that focus came within it, or left it: once for each, however many
+// widgets in it the focus moves between. The terminal losing the focus to another window is no change.
+//
 // A RELOAD edits it in place, as a Window: its children are sorted into content and keys again on
 // each change, so a Shortcut added, removed or replaced is live or gone at once, and content that is
 // still there stays mounted.
@@ -41,6 +44,9 @@ type focusScopeNode struct {
 	shortcuts []*shortcutNode
 	// keyScope is the key-map scope of its keyId Shortcuts (keymap.Scope): "editor.todos".
 	keyScope keymap.Scope
+	// active is what activeFocusChanged said last, and changed says it
+	active  bool
+	changed func(args ...qml.SpecValue)
 }
 
 func buildFocusScope(b Build) (tui.Component, []string, error) {
@@ -48,7 +54,7 @@ func buildFocusScope(b Build) (tui.Component, []string, error) {
 		_, err := oneContent(rest, focusScopeName, b.Pos)
 		return nil, nil, err
 	}
-	s := &focusScopeNode{}
+	s := &focusScopeNode{changed: b.EmitterWith("activeFocusChanged")}
 	s.Label(focusScopeName)
 	if err := s.arrange(b.Children, nil, nil); err != nil {
 		return nil, nil, err
@@ -81,7 +87,7 @@ func (s *focusScopeNode) arrange(children []tui.Component, _ []map[string]qml.Sp
 }
 
 func (s *focusScopeNode) Init(ctx *tui.Context) {
-	s.ctx = ctx
+	s.ctx, s.active = ctx, false
 	s.MultiChild.Init(ctx)
 }
 
@@ -92,13 +98,33 @@ func (s *focusScopeNode) Layout(c tui.Constraints) tui.Size {
 		sz = s.ctx.LayoutChild(child, c)
 		s.ctx.PlaceChild(child, tui.Rect{W: sz.W, H: sz.H})
 	}
+	// a focused widget that was taken out of the tree had no event to bubble: the layout after it says so
+	s.ctx.AfterLayout(focusScopeCommitKey, s.sayFocus)
 	return c.Constrain(sz)
+}
+
+// focusScopeCommitKey identifies the scope's commit record.
+const focusScopeCommitKey tui.CommitKey = "decl.focusscope"
+
+// sayFocus emits activeFocusChanged when the focus has come within the scope, or left it, since the
+// last time.
+func (s *focusScopeNode) sayFocus() {
+	if now := s.ctx.FocusWithin(s); now != s.active {
+		s.active = now
+		s.changed(boolValue(now))
+	}
 }
 
 func (s *focusScopeNode) Render(tui.Surface) {}
 
-// HandleEvent fires the scope's Shortcut for a key its content left.
+// HandleEvent fires the scope's Shortcut for a key its content left, and hears the focus come and go.
 func (s *focusScopeNode) HandleEvent(ev tui.Event) bool {
+	if e, ok := ev.(tui.FocusEvent); ok {
+		if !e.Terminal {
+			s.sayFocus()
+		}
+		return false
+	}
 	return fireShortcut(s.ctx, s.keyScope, s.shortcuts, ev)
 }
 
@@ -135,4 +161,5 @@ var focusScopeType = Type{
 	Build:   buildFocusScope,
 	Setters: map[string]Setter{"keyScope": setter("a FocusScope", stringOf, (*focusScopeNode).setKeyScope)},
 	Getters: map[string]Getter{"keyScope": StringGetter(func(s *focusScopeNode) string { return string(s.keyScope) })},
+	Signals: map[string][]string{"activeFocusChanged": {"active"}},
 }
