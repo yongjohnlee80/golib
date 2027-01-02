@@ -100,7 +100,7 @@ func (c *EditorCore) show(s *bufferState, keep bool) {
 	}
 	if v, ok := c.layout.(EditorViewport); ok && seen {
 		if first, _ := v.VisibleLines(); p.top != first {
-			v.ScrollLines(p.top - first)
+			moveTop(v, first, p.top, false)
 		}
 	}
 	c.reveal()
@@ -164,7 +164,7 @@ func (c *EditorCore) ReplaceFollowing(r TextRange, text string) error {
 	}
 	if f.view != nil {
 		if first, _ := f.view.VisibleLines(); f.top != first {
-			f.view.ScrollLines(f.top - first)
+			moveTop(f.view, first, f.top, true)
 		}
 	}
 	c.reveal()
