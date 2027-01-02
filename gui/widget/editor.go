@@ -273,6 +273,14 @@ func (e *Editor) ContextMenu() *editor.EditorMenu { return e.menu }
 // SetLabelFit lets its tabs widen into the room it has.
 func (e *Editor) Tabs() *core.TabStrip { return e.tabs }
 
+// SetTabsShown takes the strip (Tabs) off the title bar, or puts it back: a host that shows its tabs
+// elsewhere, in a row over several editors, leaves the bar to the title and Raw | Rendered. On by
+// default.
+func (e *Editor) SetTabsShown(on bool) { e.tabs.SetVisible(on) }
+
+// TabsShown reports whether the title bar has the strip (SetTabsShown).
+func (e *Editor) TabsShown() bool { return e.tabs.Visible() }
+
 // View is the view the user chose: Rendered stays the choice while a document that cannot render
 // is drawn Raw (ShownView), so the next one that can is drawn Rendered again.
 func (e *Editor) View() editor.EditorView { return e.doc.Chosen() }

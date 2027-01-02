@@ -36,6 +36,8 @@ var minimals = map[string]minimal{
 	"Text":              {body: `Text { id: subject; text: "x" }`},
 	"Terminal":          {body: `Terminal { id: subject }`},
 	"TerminalTabs":      {body: `TerminalTabs { id: subject }`},
+	"TabStrip":          {body: `TabStrip { id: subject }`},
+	"Panes":             {body: `Panes { id: subject; Text { id: one; text: "1" } }`},
 	"MergeView":         {body: `MergeView { id: subject }`},
 	"Button":            {body: `Button { id: subject; text: "b" }`},
 	"CheckBox":          {body: `CheckBox { id: subject; text: "c" }`},

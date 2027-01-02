@@ -167,6 +167,7 @@ func TestTheFacadeForwardsCoreVars(t *testing.T) {
 		"ErrModalAlreadyOpen":       {widget.ErrModalAlreadyOpen, core.ErrModalAlreadyOpen},
 		"ErrNilOverlayHost":         {widget.ErrNilOverlayHost, core.ErrNilOverlayHost},
 		"ErrModalNotMountable":      {widget.ErrModalNotMountable, core.ErrModalNotMountable},
+		"ErrInvalidArrangement":     {widget.ErrInvalidArrangement, core.ErrInvalidArrangement},
 		"ScrollPageUp":              {widget.ScrollPageUp, core.ScrollPageUp},
 		"ScrollPageDown":            {widget.ScrollPageDown, core.ScrollPageDown},
 		"ScrollHome":                {widget.ScrollHome, core.ScrollHome},

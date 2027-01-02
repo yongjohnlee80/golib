@@ -77,6 +77,8 @@ var readPrivately = map[string]string{
 	"FocusScope":        "it holds Shortcuts (shortcutHolder)",
 	"Drawer":            "it holds Shortcuts (shortcutHolder), and the Window reserves its strip",
 	"TerminalTabs":      "a host reaches it through TerminalTabsOf",
+	"Panes":             "a host reaches it through PanesOf",
+	"TabStrip":          "a host reaches it through TabStripOf",
 }
 
 // styledTypes is the standard vocabulary with s's types substituted by name, or why s cannot

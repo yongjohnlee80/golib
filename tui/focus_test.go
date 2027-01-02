@@ -4,6 +4,8 @@ package tui
 // on scope unmount, repair on focused-node unmount.
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -213,5 +215,84 @@ func TestRequestFocusIgnoredForNonFocusable(t *testing.T) {
 	h.onLoop(func() { plain.ctx.RequestFocus() })
 	if got := focusedID(h); got != 0 {
 		t.Fatalf("focused = %d after RequestFocus on non-Focusable, want 0", got)
+	}
+}
+
+// lossHearer is a container that writes down the focus news that reaches it, and whether the focus is
+// within it at that moment.
+type lossHearer struct {
+	*Flex
+	name string
+	seen *callLog
+	ctx  *Context
+}
+
+func (f *lossHearer) Init(ctx *Context) { f.ctx = ctx; f.Flex.Init(ctx) }
+
+func (f *lossHearer) HandleEvent(ev Event) bool {
+	if e, ok := ev.(FocusEvent); ok {
+		f.seen.add(fmt.Sprintf("%s gained=%v within=%v", f.name, e.Gained, f.ctx.FocusWithin(f)))
+	}
+	return false
+}
+
+// TestAncestorsHearOfAFocusTakenOutOfTheTree: a focused node that is taken out can't say that it lost the
+// focus, so the containers that held it hear it from the runtime: once, before the gain of the node the focus
+// goes to, and also when it goes nowhere.
+func TestAncestorsHearOfAFocusTakenOutOfTheTree(t *testing.T) {
+	t.Parallel()
+	a, b, c := newFocusProbe("a", Size{W: 2, H: 1}), newFocusProbe("b", Size{W: 2, H: 1}), newFocusProbe("c", Size{W: 2, H: 1})
+	seen := &callLog{}
+	one, two := &lossHearer{Flex: NewFlex(Vertical), name: "one", seen: seen}, &lossHearer{Flex: NewFlex(Vertical), name: "two", seen: seen}
+	inner := NewFlex(Vertical) // taken out whole, the focused one in it
+	inner.Add(b)
+	one.Add(a, inner)
+	two.Add(c)
+	root := NewFlex(Vertical)
+	root.Add(one, two)
+	h := startApp(t, root, 8, 8)
+	h.inject(tabEv(false))
+	waitFor(t, "a focused", func() bool { return focusedID(h) == a.nodeID() })
+
+	h.onLoop(func() { one.Remove(a) })
+	waitFor(t, "b focused", func() bool { return focusedID(h) == b.nodeID() })
+	h.onLoop(func() { one.Remove(inner) })
+	waitFor(t, "c focused", func() bool { return focusedID(h) == c.nodeID() })
+	h.onLoop(func() { two.Remove(c) })
+	want := []string{
+		"one gained=true within=true",
+		"one gained=false within=true", "one gained=true within=true", // a to b: it stays within
+		"one gained=false within=false", "two gained=true within=true",
+		"two gained=false within=false", // nowhere to go
+	}
+	waitFor(t, "the last loss", func() bool { return len(seen.get()) >= len(want) })
+	h.inject(tabEv(false))
+	h.onLoop(func() {})
+	if got := seen.get(); !slices.Equal(got, want) {
+		t.Errorf("the containers heard\n%q, want\n%q", got, want)
+	}
+}
+
+// TestAHookThatMovesTheFocusIsHeardOnce: an OnUnmount hook that sends the focus on, while its node is still there,
+// has the last word: the focus stays where it sent it, and the containers hear one loss and one gain.
+func TestAHookThatMovesTheFocusIsHeardOnce(t *testing.T) {
+	t.Parallel()
+	a, b, c := newFocusProbe("a", Size{W: 2, H: 1}), newFocusProbe("b", Size{W: 2, H: 1}), newFocusProbe("c", Size{W: 2, H: 1})
+	seen := &callLog{}
+	one, two := &lossHearer{Flex: NewFlex(Vertical), name: "one", seen: seen}, &lossHearer{Flex: NewFlex(Vertical), name: "two", seen: seen}
+	a.onInit = func(_ *probe, ctx *Context) { ctx.OnUnmount(func() { ctx.FocusComponent(c) }) }
+	one.Add(a, b) // b is what a repair would take
+	two.Add(c)
+	root := NewFlex(Vertical)
+	root.Add(one, two)
+	h := startApp(t, root, 8, 8)
+	h.inject(tabEv(false))
+	waitFor(t, "a focused", func() bool { return focusedID(h) == a.nodeID() })
+	h.onLoop(func() { one.Remove(a) })
+	waitFor(t, "c focused", func() bool { return focusedID(h) == c.nodeID() })
+	h.onLoop(func() {})
+	want := []string{"one gained=true within=true", "one gained=false within=false", "two gained=true within=true"}
+	if got := seen.get(); !slices.Equal(got, want) {
+		t.Errorf("the containers heard\n%q, want\n%q", got, want)
 	}
 }

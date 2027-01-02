@@ -37,6 +37,9 @@ type Build struct {
 	// Children: `Dock.edge` written on child i is ChildAttached[i]["Dock.edge"].
 	// Read it through [Build.Attached].
 	ChildAttached []map[string]qml.SpecValue
+	// ChildIDs are the children's ids, aligned with Children; "" for one that has none. A component's
+	// use has the id written on the use.
+	ChildIDs []string
 	// SelfAttached holds the attached properties THIS node carries. They are
 	// the parent's to act on, but a node may need to read one to face the right
 	// way — a MenuBar docked at the bottom opens its dropdowns upwards.
@@ -225,6 +228,7 @@ func (a *Adapter) newBuild(c decl.Construction, own []qml.SpecProp, attached map
 		},
 		Children:        kids.comps,
 		ChildAttached:   kids.attached,
+		ChildIDs:        kids.ids,
 		SelfAttached:    attached,
 		FocusNominee:    kids.nominee,
 		Emitters:        c.Emitters,

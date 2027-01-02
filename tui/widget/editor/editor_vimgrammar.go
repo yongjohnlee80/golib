@@ -138,7 +138,7 @@ func (c *EditorCore) commandAction(act Action, kc KeyChord, count int, hadCount 
 		if act != ActYankPrefix && c.readOnly {
 			return false // refused, and the host's: a viewer never changes text (execAction's rule)
 		}
-		if act == ActYankPrefix && !c.reg.yankAllowed() {
+		if act == ActYankPrefix && !c.canYank {
 			return true // consumed, refused: a yank-less core copies nothing
 		}
 		c.armOperator(act, kc, count, hadCount)

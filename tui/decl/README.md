@@ -75,7 +75,7 @@ change at runtime, which is what makes it bindable to a source.
 | `MenuItem` | `text`, `checkable`, `group`, `shortcut` (accelerator text, or `keyId("id")`: the command's current key, as the key map binds it) | `checked`, `enabled`, `visible` | `checked` | `triggered`, `toggled` | — |
 | `MenuSeparator` | — | — | — | — | — |
 | `Shortcut` | `sequence` (a fixed key, `"Ctrl+Q"`, or a key command, `keyId("id")`) | — | — | `activated` | — |
-| `FocusScope` | Shortcuts; one child, its content | `keyScope` (golib's: the key-map scope of its `keyId` Shortcuts) | `keyScope` | — | — |
+| `FocusScope` | Shortcuts; one child, its content | `keyScope` (golib's: the key-map scope of its `keyId` Shortcuts) | `keyScope` | `activeFocusChanged(active)` (focus came within it, or left it) | — |
 | `Frame` | palette | `title`, `titleElide` (where a title too long for its row is cut; golib's), `maximumWidth` (golib's: at most that many columns, centred: a page) | — | — | — |
 | `ScrollView` (golib's) | — (exactly one child) | — | — | — | — |
 | `Editor` | `wrap`, palette | `text`, `keepPlace` (golib's: a set `text` keeps the reader's cursor and scroll, for a viewer a program refreshes; otherwise it is a load, at the top), `keyset`, `readOnly`, `cursorPosition`, `wrap` (live: soft-wrap long lines, or scroll them), `lineNumbers` (golib's: each line's number in a gutter at the left), `lineNumberColor` (golib's: the numbers' colour), `cursorColor` (golib's: the text cursor's colour, sent to the terminal), `ruler` (golib's: a guide at that column, where text wraps), `contextMenu` (golib's: a right-click menu with Undo, Redo, Copy, Cut and Paste, opened at the pointer), `view` (golib's: `Editor.Raw` or `Editor.Rendered`; see [Raw and Rendered](#raw-and-rendered-view-not-mode)), `renderedEnabled` (golib's: whether Rendered is available for the document shown), `modeSwitch` (golib's: the Raw and Rendered switch on the editor's first row while it has a document view; a window's editor has it on its title bar), `frameTabs` (golib's: the host's tabs, `Editor.Tabs`, on the first row inside the Editor's Frame, under its title row, the content a row shorter; a window's editor has them on its title bar), `autoIndent`, `indentUnit` and `indentMarks` (see [Source-language editing](#source-language-editing)), `commandLine` (golib's: the `:` prompt, on by default) | — | `modeChanged` (the **Vim** mode: Normal, Insert, Visual; not the view), `keyScopeChanged` (golib's: its key-map scope moved, by a mode class or a keyset; read it as `keyScope`), `textChanged`, `cursorPositionChanged` (Qt's TextEdit signal: the cursor moved to another line or column, by a key, a click, an edit or the program), golib's `writeRequested(quit)` and `quitRequested(force)` (the `:` prompt's `w`/`wq` and `q`/`q!`, raised when the document handles them) | `openCommandLine(text)` (golib's: opens the `:` prompt, `text` in its field; `text` optional) |
@@ -98,6 +98,8 @@ change at runtime, which is what makes it bindable to a source.
 | `ComboBox` | `textRole`, `valueRole`, `placeholderText`, `maxWidth` (default 40 cells) | `model`, `currentIndex` | `currentIndex`, `currentValue` | `activated(index)` | — |
 | `TableView` | golib's `cellCursor`, `sortable` (see below), `delegate` (a row cursor's cells: a `Text` template with a text and an optional colour, no id, handlers or children) | `model`, `currentIndex`; with a cell cursor (`cellCursor: true`), golib's `rowNumbers` (each row's number in a gutter), `copyFormat` (`"tsv"`, the default, or `"csv"`: what `y` copies), `rowCursor` (the cursor covers its whole row; `r` toggles it, and `y` then copies the row), `orderBy` (the sort as ORDER BY text), `filter` (the rows shown, as WHERE text) and `contextMenu` (a right-click menu of the host's rows) (see below) | `currentIndex`; with a cell cursor (`cellCursor: true`), golib's `orderBy`, `orderByError`, `filter` and `filterError` | `activated(index)`, `currentIndexChanged(index)`, golib's `contextMenuRequested(index, x, y)`, golib's `orderByChanged(orderBy)` (see below) | — |
 | `TableViewColumn` | `role`, `title`, `width`, `elideMode` | — | — | — | — |
+| `TabStrip` (golib's) | — (no declared children: its tabs are the host's, through `TabStripOf`), palette (as the `TabView`'s bar) | — | — | — | — |
+| `Panes` (golib's) | its children, each with an id; palette (`window` behind its borders, `mid` for their lines) | `minimumWidth`, `minimumHeight` (the least cells of every pane), `lines` (the borders as lines, the default, or blank: for children with frames of their own) | — | — | — |
 | `TabView` | palette (the bar: `window`/`windowText` behind the titles, `button`/`buttonText` for each, `highlight`/`highlightedText` for the current one) | `currentIndex`, `windowButtons` (golib's: `_`, `+` and `x` side by side at the bar's right end, the title bar's minimize, maximize and close; default false) | `currentIndex`, `count` | `currentIndexChanged(index)`, `minimizeRequested` (`_`), `maximizeRequested` (`+`), `closeRequested` (`x`) | the bar's menu: `SetMenu(func(i int) []core.MenuItemModel)` on the node `Find` returns, from Go (≡ and a right press on a tab open it; a row's action is a `core.TabsMenuAction`) |
 | `Tab` | `title`; one child, its content | — | — | — | — |
 | `TreeView` | `textRole`, `badgeRole`, `delegate` (each node's row: a `Text` template, as a TableView's) | `model` (a tree model) | — | `activated(index)`, `expanded(index)`, `currentIndexChanged(index)` — an `Index` | `toggleExpanded(index)`, `setCurrentIndex(index)` |
@@ -196,6 +198,34 @@ an item moves them to the scope; on the content they are refused, the error nami
 
 A reload edits its Shortcuts in place: one added, removed or replaced is live or gone at once, and
 the content stays mounted.
+
+`activeFocusChanged(active)` is raised once as focus comes within it, and once as it leaves: not for
+a move between two widgets in it, nor when the terminal itself loses the focus.
+
+**`Panes`** (golib's) — several contents side by side in columns, each column one above the other,
+with borders that the pointer drags. The document declares what it can show; the host says which of it
+is shown, and where, by the children's ids:
+
+    Panes { id: panes; minimumWidth: 20; minimumHeight: 4
+        Page { id: one }
+        Page { id: two }
+    }
+
+```go
+c, _ := p.Find("panes")
+panes, _ := tuidecl.PanesOf(c)
+err := panes.Arrange(core.Arrangement{
+    {Share: 1, Rows: []core.PaneRow{{Key: "one", Share: 1}}},
+    {Share: 1, Rows: []core.PaneRow{{Key: "two", Share: 1}}},
+})
+```
+
+- At first it shows its first child alone.
+- A child that is not arranged stays mounted, and comes back as it was.
+- An arrangement without room shows the current pane alone (`SetCurrent`) until there is room; `Fits`
+  asks beforehand.
+- `SetOnResized` hears the arrangement once a drag has moved a border.
+- A reload that changes its children builds it anew: find it and arrange it again.
 
 **`CheckBox`** — Qt Quick Controls' CheckBox: `[x] text` or `[ ] text`, in the colours of what
 it sits on (`palette.window` and `windowText`, as a `Text`), with no button's brackets or fill.

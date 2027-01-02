@@ -47,6 +47,7 @@ A forwarded type is an alias, so `%T` prints the package it lives in
 | `BufferView`  | Stream / Pager  | yes (scroll)   | `FollowTailChangedEvent`                               |
 | `Tabs`        | Navigation      | yes (bar)      | `TabChangedEvent`                                      |
 | `Split`       | Container       | no (panes are) | `SplitResizedEvent`, `SplitZoomEvent`                  |
+| `Panes`       | Container       | no (panes are) | `PanesResizedEvent`                                    |
 | `Resizable`   | Wrapper         | content only   | `ResizedEvent`                                         |
 | `WindowMod`   | Capabilities    | content only   | `WindowChangedEvent`                                   |
 | `WindowButtons` | Optional Chrome | its buttons | —                                                     |
@@ -548,6 +549,23 @@ go cmd.Run()
 ```
 
 ### Layout & Containers
+
+#### `Panes`
+
+Several contents in columns, each column one above the other, for parts of one window that come and go. All of them stay mounted; the arrangement says which are shown, and where:
+
+```go
+panes := core.NewPanes([]core.Pane{
+	{Key: "a", Content: one, Min: tui.Size{W: 20, H: 4}},
+	{Key: "b", Content: two, Min: tui.Size{W: 20, H: 4}},
+})
+err := panes.Arrange(core.Arrangement{
+	{Share: 2, Rows: []core.PaneRow{{Key: "a", Share: 1}}},
+	{Share: 1, Rows: []core.PaneRow{{Key: "b", Share: 1}}},
+})
+```
+
+The pointer drags a border as far as the least sizes allow; the release publishes `PanesResizedEvent` with the new shares. An arrangement that has no room (`Fits`) is kept, and the current pane (`SetCurrent`) is shown alone until it has.
 
 #### `Split`
 
