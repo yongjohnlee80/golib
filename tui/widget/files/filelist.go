@@ -419,12 +419,13 @@ func (l *FileList) stopRead() {
 
 // arrive shows a folder that was read, the cursor on the row that the load asked for.
 func (l *FileList) arrive(dir string, dirs, files []fileEntry, err error) {
-	was := l.arriving
+	// Set back whether or not the listing survives: an owner told of it may show another folder from its callback, whose
+	// arrival runs within this one when the source is read on the loop.
+	defer func(was bool) { l.arriving = was }(l.arriving)
 	l.arriving = true
 	if l.show(dir, dirs, files, err) {
 		l.placeWanted()
 	}
-	l.arriving = was
 }
 
 // folderShown reports whether p, an fs path, is the folder listed or one of its rows that is a folder: known to be one
