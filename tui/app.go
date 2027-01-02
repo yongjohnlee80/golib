@@ -714,6 +714,7 @@ func (a *App) beginFrame() {
 	a.beginNatives()
 	a.shape.regions = a.shape.regions[:0]
 	a.images.frameImages = a.images.frameImages[:0]
+	a.images.pieces = a.images.pieces[:0]
 }
 
 // presentFrame ends a frame, whatever painted it, the one way: the native views and images the
@@ -723,6 +724,7 @@ func (a *App) presentFrame(cursor bool) {
 	a.applyNatives()
 	a.applyShapes()
 	a.applyImages()
+	a.applyPieces()
 	if cursor {
 		a.applyCursor()
 	} else {

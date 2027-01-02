@@ -271,8 +271,15 @@ type Capabilities struct {
 	// KittyGraphics is kitty's graphics protocol, probed by its own query (a=q): TriYes only on
 	// an OK reply, TriNo on an error reply or a DA1 fence that came first from the terminal
 	// itself, TriUnknown otherwise (a multiplexer answers DA1 itself, so behind one the fence
-	// proves nothing). Kitty KEYBOARD support is no evidence of it.
+	// proves nothing). Kitty KEYBOARD support is no evidence of it. Inside tmux it is never
+	// TriYes: an image placed over its cells lands elsewhere.
 	KittyGraphics Tri
+
+	// PictureCells: the terminal draws an image by its cells, each a placeholder for one piece of
+	// it (kitty's Unicode placeholders), so what is written into a cell later takes that piece's
+	// place. Probed, as KittyGraphics is. Inside tmux it may be true while KittyGraphics is
+	// TriUnknown: no image can be placed over its cells there, and one drawn by them is right.
+	PictureCells bool
 
 	// NativeViews: the backend draws native views over their cells (it is a NativeHost,
 	// native.go), so a component that reports one may paint only its background beneath it.
@@ -295,6 +302,16 @@ type Capabilities struct {
 	// diagnostics; Known=false when the OSC query went unanswered.
 	DefaultFG ProbedColor
 	DefaultBG ProbedColor
+}
+
+// DrawsImages is whether an image is shown in any way: placed over its cells (KittyGraphics) or drawn
+// by them (PictureCells). Ask this before a component shows a whole one. One shown in part (Image.Clip,
+// as a scrollable widget.Image does) is only ever placed over its cells: for that ask KittyGraphics.
+func (c Capabilities) DrawsImages() Tri {
+	if c.PictureCells {
+		return TriYes
+	}
+	return c.KittyGraphics
 }
 
 // ProbedColor is a raw OSC 10/11 default-color reply.
@@ -322,6 +339,7 @@ type backendCaps struct {
 	graphics    GraphicsBackend
 	violations  ViolationRecorder
 	metrics     CellMetrics
+	aspect      CellAspecter
 	clipW       ClipboardWriter
 	clipR       ClipboardReader
 	bell        Beller
@@ -340,6 +358,7 @@ func capsOf(b Backend) backendCaps {
 	c.graphics, _ = b.(GraphicsBackend)
 	c.violations, _ = b.(ViolationRecorder)
 	c.metrics, _ = b.(CellMetrics)
+	c.aspect, _ = b.(CellAspecter)
 	c.clipW, _ = b.(ClipboardWriter)
 	c.clipR, _ = b.(ClipboardReader)
 	c.bell, _ = b.(Beller)

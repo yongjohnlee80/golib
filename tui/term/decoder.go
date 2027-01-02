@@ -29,6 +29,7 @@ const (
 	prOSCColor                  // OSC 10/11 default color report
 	prTermcap                   // XTGETTCAP reply (RGB / Smulx)
 	prGraphics                  // kitty graphics reply to the probe's query (i=31): OK or an error
+	prCells                     // the reply to cellsQuery (i=32): refused, by a terminal that knows what was asked
 )
 
 type probeReply struct {
@@ -38,6 +39,7 @@ type probeReply struct {
 	color       tui.ProbedColor
 	rgb, smulx  bool // prTermcap
 	graphicsOK  bool // prGraphics
+	cellsOK     bool // prCells
 }
 
 // decoder turns a byte stream into tui events. It is synchronous and
@@ -55,6 +57,10 @@ type decoder struct {
 	// onFocusIn, when set, fires after a terminal focus-in event — the
 	// backend uses it for the opportunistic size re-check.
 	onFocusIn func()
+
+	// sized, when set, takes the size in pixels that an in-band report gives with the size in cells, before
+	// its event.
+	sized func(cells, pixels tui.Size)
 
 	ss3 bool // ESC O seen; next byte is the SS3 final
 
@@ -195,8 +201,11 @@ func (d *decoder) handle(a *vtparse.Action) {
 // graphicsProbeID is the image id of the probe's kitty graphics query.
 const graphicsProbeID = "31"
 
-// apcDispatch reads a kitty graphics reply to the probe's query: APC G i=31 ; OK ST, or an error
-// message in place of OK. Any other APC is not a key and is dropped.
+// cellsProbeID is the image id of the probe's question whether an image can be drawn by its cells.
+const cellsProbeID = "32"
+
+// apcDispatch reads a kitty graphics reply to one of the probe's questions: APC G i=31 ; OK ST, or an
+// error message in place of OK. Any other APC is not a key and is dropped.
 func (d *decoder) apcDispatch(a *vtparse.Action) {
 	if d.probe == nil || len(a.Data) == 0 || a.Data[0] != 'G' {
 		return
@@ -206,8 +215,12 @@ func (d *decoder) apcDispatch(a *vtparse.Action) {
 		return
 	}
 	for kv := range strings.SplitSeq(ctrl, ",") {
-		if kv == "i="+graphicsProbeID {
+		switch kv {
+		case "i=" + graphicsProbeID:
 			d.probe(probeReply{kind: prGraphics, graphicsOK: msg == "OK"})
+			return
+		case "i=" + cellsProbeID:
+			d.probe(probeReply{kind: prCells, cellsOK: strings.HasPrefix(msg, "EINVAL")})
 			return
 		}
 	}
@@ -315,6 +328,9 @@ func (d *decoder) csiDispatch(a *vtparse.Action) {
 		if a.Param(0, 0) == 48 {
 			rows, cols := a.Param(1, 0), a.Param(2, 0)
 			if rows > 0 && cols > 0 {
+				if d.sized != nil {
+					d.sized(tui.Size{W: cols, H: rows}, tui.Size{W: a.Param(4, 0), H: a.Param(3, 0)})
+				}
 				d.emit(tui.ResizeEvent{W: cols, H: rows})
 			}
 		}

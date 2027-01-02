@@ -240,3 +240,20 @@ func TestAnImageIsItsBuffersOwn(t *testing.T) {
 		t.Fatalf("after note A's late load: images %+v, want only note B's (5 × 3 and 2 × 1):\n%s", imgs, sc)
 	}
 }
+
+// The Rendered view's pictures are laid again when the cells get another shape, at as many of them.
+func TestTheEditorsPicturesFollowTheCellsShape(t *testing.T) {
+	r := runImageEditor(t, "![gull]("+widgettest.PNGURI(t, 80, 96)+")\n\nafter\n", 40, 14, widgettest.Kitty)
+	rows := func(want int) func(string, map[uint32]tui.ImagePlacement) bool {
+		return func(_ string, imgs map[uint32]tui.ImagePlacement) bool {
+			for _, pl := range imgs {
+				return pl.Cols == 10 && pl.Rows == want
+			}
+			return false
+		}
+	}
+	r.waitFor("the picture at 8 by 16 a cell", rows(6))
+	r.tb.SetCellAspect(3)
+	r.tb.InjectResize(40, 14)
+	r.waitFor("the picture at 8 by 24 a cell", rows(4))
+}

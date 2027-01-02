@@ -9,7 +9,7 @@ import (
 )
 
 // GRAPHICS — a raster image over a component's cells, on a terminal that draws images (kitty's
-// graphics protocol; Capabilities.KittyGraphics).
+// graphics protocol; Capabilities.DrawsImages).
 //
 // A component never writes to the terminal. It reports the image it wants shown (ImageReporter),
 // and the App, after each frame's paint, compares what every VISIBLE reporter wants with what it
@@ -20,13 +20,39 @@ import (
 // (whatever it paints there, a fallback) are what shows.
 //
 // Only the images this program placed are ever deleted: each placement is by its own id.
+//
+// WHAT COVERS AN IMAGE. A terminal draws an image over its cells, whatever is written there later: a
+// menu, a dialog, a notice. So that they show, the App notes the paint order of the cells for such a
+// terminal as for a NativeHost (native.go), and:
+//   - where the terminal draws an image by its cells (Capabilities.PictureCells), each cell of it that
+//     nothing was painted over shows its piece (Cell.Picture), and the image is told to the backend
+//     once, without a place (ImagePlacement.Cells);
+//   - elsewhere, and for an image that can't be drawn so (more than PictureCellsMost rows or columns,
+//     or a Clip of its own), the image is taken away while anything covers it, and its component's
+//     cells show. Inside tmux such an image is never placed.
+
+// PictureCellsMost is how many rows or columns an image drawn by its cells may have: a placeholder
+// has marks for no more.
+const PictureCellsMost = 297
 
 // imagePlacements is the images visible reporters asked for in this frame's paint (frameImages), and
 // what the backend was last told to show, by id (placed).
 type imagePlacements struct {
+	byCells     bool // this frame's images are drawn by their cells
 	frameImages []ImagePlacement
 	placed      map[uint32]ImagePlacement
 	reported    []PlacedImage // an ImagesReporter's images, a buffer noteImage reuses
+	// pieces are the cells of this frame's images that are drawn by them
+	pieces []picturePart
+}
+
+// picturePart is the part shown of an image drawn by its cells: its cells on the screen, the image's
+// first cell there (which may lie outside), and its paint order.
+type picturePart struct {
+	id     uint32
+	shown  Rect
+	x0, y0 int
+	layer  uint32
 }
 
 // Image is a raster image a component shows over its cells: PNG bytes, the id the component keeps
@@ -73,6 +99,9 @@ type ImagePlacement struct {
 	// image. Zero and nil on any other backend.
 	Layer   uint32
 	Covered []Rect
+	// Cells: the image is drawn by the cells that name it (Cell.Picture), Cols by Rows of them in
+	// all, and has no place of its own: X and Y are 0. Only for Capabilities.PictureCells.
+	Cells bool
 }
 
 // GraphicsBackend is a Backend that draws images. Both calls are latched: the next Flush writes
@@ -117,6 +146,14 @@ func (a *App) noteImageAt(n *node, img Image, whole Rect) {
 	if r.Empty() {
 		return // not placed: applyImages deletes it, and places it again when it shows again
 	}
+	if a.images.byCells && img.Clip.Empty() && whole.W <= PictureCellsMost && whole.H <= PictureCellsMost {
+		a.images.frameImages = append(a.images.frameImages, ImagePlacement{Image: img, Cols: whole.W, Rows: whole.H, Cells: true})
+		a.images.pieces = append(a.images.pieces, picturePart{id: img.ID, shown: r, x0: whole.X, y0: whole.Y, layer: a.buf.order})
+		return
+	}
+	if a.images.byCells && a.backend.Capabilities().KittyGraphics != TriYes {
+		return // inside tmux: placed over its cells it would land elsewhere, so they show
+	}
 	if r != whole {
 		// partly hidden (scrolled out of a ScrollView, or past the screen's edge): show the same
 		// part of the picture, cropped through its source rect
@@ -150,13 +187,19 @@ func (a *App) applyImages() {
 	}
 	seen := make(map[uint32]bool, len(want))
 	for _, p := range want {
-		seen[p.ID] = true
-		if a.buf.stamping {
+		if a.buf.stamping && !p.Cells {
 			p.Covered = a.coveredAfter(Rect{X: p.X, Y: p.Y, W: p.Cols, H: p.Rows}, p.Layer)
+			if a.caps.natives == nil { // it would be drawn over what covers it
+				if len(p.Covered) > 0 {
+					continue
+				}
+				p.Layer = 0 // the order of a frame, no change of the image
+			}
 		}
+		seen[p.ID] = true
 		old, had := a.images.placed[p.ID]
 		if had && old.Version == p.Version && old.Clip == p.Clip && old.X == p.X && old.Y == p.Y && old.Cols == p.Cols && old.Rows == p.Rows &&
-			old.Layer == p.Layer && slices.Equal(old.Covered, p.Covered) {
+			old.Layer == p.Layer && old.Cells == p.Cells && slices.Equal(old.Covered, p.Covered) {
 			continue
 		}
 		g.PlaceImage(p)
@@ -166,6 +209,18 @@ func (a *App) applyImages() {
 		if !seen[id] {
 			g.DeleteImage(id)
 			delete(a.images.placed, id)
+		}
+	}
+}
+
+// applyPieces gives each cell of an image drawn by its cells its piece, where nothing was painted
+// after the image's component: a cell painted later keeps what it was painted.
+func (a *App) applyPieces() {
+	for _, p := range a.images.pieces {
+		for y := p.shown.Y; y < p.shown.Y+p.shown.H; y++ {
+			for x := p.shown.X; x < p.shown.X+p.shown.W; x++ {
+				a.buf.setPiece(x, y, p.layer, PicturePiece{ID: p.id, Row: uint16(y - p.y0), Col: uint16(x - p.x0)})
+			}
 		}
 	}
 }

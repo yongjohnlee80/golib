@@ -84,10 +84,11 @@ type cellHTML struct {
 	// as laid out, its box included, by its first row block (over).
 	wide, wideW map[int]int
 	// imgs are the page's images, loaded for a terminal that draws them (htmlview_cellimages.go);
-	// laidDrawn is whether the last layout could draw them; imageIDs each laid image's placement
+	// laidDrawn is whether the last layout could draw them, and laidCell a cell's pixels then; imageIDs each laid image's placement
 	// id; shownImages the pictures the last paint showed, where (HTMLView.PlacedImages).
 	imgs        *cellimages.Loader
 	laidDrawn   bool
+	laidCell    [2]float64
 	imageIDs    map[cellImageKey]uint32
 	shownImages []shownImage
 }
@@ -124,7 +125,7 @@ func (c *cellHTML) Height() float32 { return float32(len(c.rows)) }
 func (c *cellHTML) layOut() {
 	c.rows, c.tops, c.codeW = c.rows[:0], make([]int, len(c.doc)), map[int]int{}
 	c.wide, c.wideW = map[int]int{}, map[int]int{}
-	c.laidDrawn = c.imgs.Drawn()
+	c.laidDrawn, c.laidCell = c.imgs.Drawn(), c.imgs.CellSize()
 	widths, wide := c.columnWidths()
 	firstRow := map[int]int{} // each table's first row block
 	for bi := range c.doc {

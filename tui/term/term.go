@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -36,6 +37,7 @@ type Backend struct {
 	done     chan struct{}
 
 	probing atomic.Bool
+	aspect  atomic.Uint32 // a cell's shape, a float32's bits (cellAspect)
 	kittyOn atomic.Bool
 	started atomic.Bool
 	stopped atomic.Bool
@@ -77,6 +79,7 @@ type Backend struct {
 var (
 	_ tui.Backend           = (*Backend)(nil)
 	_ tui.GraphicsBackend   = (*Backend)(nil)
+	_ tui.CellAspecter      = (*Backend)(nil)
 	_ tui.ClipboardWriter   = (*Backend)(nil)
 	_ tui.CursorColorSetter = (*Backend)(nil)
 )
@@ -175,7 +178,14 @@ func (b *Backend) start(ctx context.Context) error {
 		b.input = ttyReader(in, b.done)
 	}
 
-	// 2. Alternate screen (unless inline mode).
+	// 2. What the terminal outside tmux is asked, before the screen changes (outsideQueries): its
+	// answers are the probe's from here on. Then the alternate screen (unless inline mode).
+	b.probing.Store(true)
+	if q := outsideQueries(b.cfg.env); q != "" {
+		if err := b.write([]byte(q)); err != nil {
+			return err
+		}
+	}
 	if b.cfg.altScreen {
 		if err := b.write([]byte("\x1b[?1049h")); err != nil {
 			return err
@@ -338,8 +348,39 @@ func (b *Backend) querySize() (tui.Size, error) {
 	if b.outFile == nil {
 		return tui.Size{W: 80, H: 24}, nil
 	}
-	return fdSize(b.outFile)
+	size, px, err := fdSize(b.outFile)
+	if err == nil {
+		b.noteAspect(size, px)
+	}
+	return size, err
 }
+
+// noteAspect keeps the shape of a cell on a terminal of size cells and px pixels. Zero pixels are no
+// answer: the system's may be missing where the terminal's own report (mode 2048) has them, or the other
+// way round, and what was known stays.
+func (b *Backend) noteAspect(size, px tui.Size) {
+	if px.W > 0 && px.H > 0 {
+		b.aspect.Store(math.Float32bits(cellAspect(size, px)))
+	}
+}
+
+// cellAspect is a cell's height over its width on a terminal of size cells and px pixels, 0 when px
+// says nothing of it: none, or a shape that no cell has. A cell takes whole pixels; what is left over is
+// the window's margin, which some terminals count in.
+func cellAspect(size, px tui.Size) float32 {
+	if size.W <= 0 || size.H <= 0 {
+		return 0
+	}
+	w, h := px.W/size.W, px.H/size.H
+	if w <= 0 || h < w || h > 4*w {
+		return 0
+	}
+	return float32(h) / float32(w)
+}
+
+// CellAspect implements tui.CellAspecter: the shape of a cell as the size was last read or reported. A
+// ResizeEvent follows each change.
+func (b *Backend) CellAspect() float32 { return math.Float32frombits(b.aspect.Load()) }
 
 // Capabilities reports the negotiated profile. Constant after Start.
 func (b *Backend) Capabilities() tui.Capabilities { return b.caps }

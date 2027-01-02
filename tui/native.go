@@ -14,7 +14,8 @@ package tui
 // inside it painted later (Covered). The host composites in placement order: each view under
 // what was painted after it, and a later view over an earlier one.
 //
-// On a backend that is not a NativeHost, none of this runs: no stamps, no placements.
+// On a backend that is not a NativeHost there are no placements, and no stamps but for what covers an
+// image of a terminal (graphics.go) or cuts a pointer shape.
 
 // nativeState is this frame's native placements, and styledDepth how many subtree-scoped placements
 // the paint is inside; nativeStyler is the backend's, for this frame.
@@ -86,7 +87,16 @@ type NativeHost interface {
 // beginNatives starts a frame's native placements, when the backend hosts them.
 func (a *App) beginNatives() {
 	hosts := a.caps.natives != nil
-	a.buf.stamping = hosts || a.caps.shapes != nil // pointer shapes are cut by the same stamps
+	// a terminal that draws images draws them over every cell: what covers one is known by the same
+	// stamps (graphics.go), as what cuts a pointer shape is
+	pictures := false
+	a.images.byCells = false
+	if a.caps.graphics != nil && !hosts {
+		c := a.backend.Capabilities()
+		pictures = c.KittyGraphics != TriNo
+		a.images.byCells = pictures && c.PictureCells
+	}
+	a.buf.stamping = hosts || a.caps.shapes != nil || pictures
 	a.native.natives = a.native.natives[:0]
 	a.native.styledDepth = 0
 	a.native.nativeStyler = nil
@@ -101,6 +111,9 @@ func (a *App) beginNatives() {
 // noteNative records n's native placement, if it has one, and returns its index in a.native.natives, or
 // -1. Called with n's paint order current, before n paints.
 func (a *App) noteNative(n *node) int {
+	if a.caps.natives == nil {
+		return -1 // stamped for an image or a pointer shape: nobody draws a view
+	}
 	if a.native.styledDepth > 0 {
 		return -1 // inside a subtree-scoped view: the owner draws it all
 	}

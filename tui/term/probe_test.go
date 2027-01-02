@@ -312,8 +312,8 @@ func TestProbeCtxCancel(t *testing.T) {
 }
 
 // Kitty graphics is probed by its own query: an OK reply is TriYes, an error reply TriNo, and the
-// keyboard protocol's reply says nothing of it. Behind tmux the query is passed through, and the
-// fence (tmux's own answer) leaves it TriUnknown.
+// keyboard protocol's reply says nothing of it. Behind tmux the query is passed through, and it stays
+// TriUnknown whatever is answered: an image placed over its cells lands elsewhere there.
 func TestProbeKittyGraphics(t *testing.T) {
 	for _, c := range []struct {
 		name, replies string
@@ -325,7 +325,7 @@ func TestProbeKittyGraphics(t *testing.T) {
 		{"keyboard only", "\x1b[?0u\x1b[?62c", nil, tui.TriNo},
 		{"another id's reply", "\x1b_Gi=7;OK\x1b\\\x1b[?62c", nil, tui.TriNo},
 		{"tmux silent", "\x1b[?62c", map[string]string{"TMUX": "/tmp/tmux-1/default,1,0"}, tui.TriUnknown},
-		{"tmux ok", "\x1b_Gi=31;OK\x1b\\\x1b[?62c", map[string]string{"TMUX": "/tmp/tmux-1/default,1,0"}, tui.TriYes},
+		{"tmux ok", "\x1b_Gi=31;OK\x1b\\\x1b[?62c", map[string]string{"TMUX": "/tmp/tmux-1/default,1,0"}, tui.TriUnknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			env := func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }

@@ -107,6 +107,26 @@ func (b *buffer) put(i int, c Cell) {
 	}
 }
 
+// setPiece gives the cell at (x, y) its piece of an image painted at order, unless it was painted
+// later. Each cell of an image is drawn by itself, so a wide character beneath it is none any more.
+func (b *buffer) setPiece(x, y int, order uint32, p PicturePiece) {
+	i := y*b.w + x
+	if b.stamp[i] > order {
+		return
+	}
+	// the other half keeps its stamp: it may be the next piece's, and nothing was painted there
+	switch {
+	case b.curr[i].Width == 2 && x+1 < b.w && b.curr[i+1].Continuation():
+		b.curr[i+1].Content, b.curr[i+1].Width = " ", 1
+	case b.curr[i].Continuation() && x > 0 && b.curr[i-1].Width == 2:
+		b.curr[i-1].Content, b.curr[i-1].Width = " ", 1
+	}
+	if b.curr[i].Width != 1 {
+		b.curr[i].Content, b.curr[i].Width = " ", 1
+	}
+	b.curr[i].Picture = p
+}
+
 // resetStamps starts a frame's stamping: no cell painted yet, no node seen.
 func (b *buffer) resetStamps() {
 	clear(b.stamp)

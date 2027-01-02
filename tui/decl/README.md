@@ -479,7 +479,7 @@ through `htmlview.DirImages(root)`, which opens nothing outside root.
 
 **`Image`** is Qt Quick's `Image` without a `source`: the host gives it a PNG by id
 (`tuidecl.FindAs[*htmlview.Image](p, "preview").SetPNG(png)`), and it shows it over its cells on a
-terminal that draws images (kitty's graphics protocol, `tui.Capabilities.KittyGraphics`). It
+terminal that draws images (kitty's graphics protocol, `tui.Capabilities.DrawsImages`). It
 reserves its cells blank; the runtime places the image, places it again when the cells move or the
 PNG changes, and deletes it when the `Image` is hidden or goes. On a terminal without images the
 cells stay blank, so a host shows its fallback there instead. `htmlview.RasterizeSVG` and

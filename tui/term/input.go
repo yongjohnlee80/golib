@@ -68,13 +68,14 @@ func (b *Backend) decodeLoop(readCh <-chan []byte) {
 
 	size := &sizeWatch{w: -1, h: -1}
 	if sz, err := b.querySize(); err == nil {
-		size.w, size.h = sz.W, sz.H
+		size.w, size.h, size.aspect = sz.W, sz.H, b.CellAspect()
 	}
 	d := &decoder{
 		emit:       b.emitEvent,
 		probe:      b.probeReply,
 		clip:       b.clipboardAnswered,
 		onFocusIn:  func() { size.check(b, false) }, // focus-in re-check
+		sized:      b.noteAspect,
 		optionFold: b.cfg.optionFold,
 		erase:      b.erase,
 	}
@@ -115,17 +116,21 @@ func (b *Backend) decodeLoop(readCh <-chan []byte) {
 	}
 }
 
-// sizeWatch is the size decodeLoop last reported, so a re-check emits a ResizeEvent only when it
-// changed (or when forced, for an OS notification).
-type sizeWatch struct{ w, h int }
+// sizeWatch is the size decodeLoop last reported, and the shape of a cell then, so a re-check emits a
+// ResizeEvent only when one changed (or when forced, for an OS notification): another font may have
+// cells of another shape, and as many of them.
+type sizeWatch struct {
+	w, h   int
+	aspect float32
+}
 
 func (s *sizeWatch) check(b *Backend, force bool) {
 	sz, err := b.querySize()
 	if err != nil {
 		return
 	}
-	if force || sz.W != s.w || sz.H != s.h {
-		s.w, s.h = sz.W, sz.H
+	if aspect := b.CellAspect(); force || sz.W != s.w || sz.H != s.h || aspect != s.aspect {
+		s.w, s.h, s.aspect = sz.W, sz.H, aspect
 		b.emitEvent(tui.ResizeEvent{W: sz.W, H: sz.H})
 	}
 }

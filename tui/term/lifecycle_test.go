@@ -241,6 +241,27 @@ func TestEscTimeoutDisabledUnderKitty(t *testing.T) {
 	}
 }
 
+// An in-band report says the pixels too, rows before columns in both: a cell's shape is known when its
+// event comes. One without pixels leaves what is known.
+func TestInBandResizeSaysTheShapeOfACell(t *testing.T) {
+	s := newScript(t)
+	s.respond(fullModernReplies)
+	if err := s.start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		report string
+		want   float32
+	}{{"\x1b[48;40;120;800;1080t", 20.0 / 9}, {"\x1b[48;41;120t", 20.0 / 9}, {"\x1b[48;40;120;800;1200t", 2}} {
+		s.write(c.report)
+		if ev, ok := s.waitEvent(2 * time.Second); !ok {
+			t.Fatalf("%q: no event", c.report)
+		} else if _, resize := ev.(tui.ResizeEvent); !resize || s.b.CellAspect() != c.want {
+			t.Errorf("%q: %#v, shape %v; want a resize, and %v", c.report, ev, s.b.CellAspect(), c.want)
+		}
+	}
+}
+
 func TestInBandResizeEmitsOrderedEvents(t *testing.T) {
 	// Mode-2048 reports become ResizeEvents through the same
 	// producer path, ordered and un-coalesced relative to keys.

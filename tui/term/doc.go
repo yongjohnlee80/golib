@@ -16,7 +16,8 @@
 // XTGETTCAP RGB+Smulx, OSC 10/11, and the kitty query, fenced by DA1. Every
 // real terminal answers DA1, so healthy terminals never pay the probe
 // timeout (default 250ms, WithProbeTimeout). Degradation is per-capability,
-// not per-$TERM.
+// not per-$TERM. Inside tmux the terminal outside is asked about images, through
+// it, and waited for at most 100ms.
 //
 // # Input
 //
@@ -57,8 +58,11 @@
 //     allows it, so it too works over SSH; on only with WithClipboardRead, and a terminal that
 //     leaves a read unanswered is not asked again that session.
 //   - [tui.CursorColorSetter]: OSC 12 for an RGB colour, OSC 112 back to the terminal's own.
+//   - [tui.CellAspecter]: a cell's shape, from the pixels that the terminal gives with its size
+//     (TIOCGWINSZ, or its in-band report, mode 2048); unknown where neither has them.
 //
-// It does not implement [tui.CellMetrics].
+// It does not implement [tui.CellMetrics]: how many of its own pixels a cell takes says nothing of its
+// size in logical ones.
 //
 // This and tui/pty are the only tui packages that import
 // golang.org/x/sys, and this is the only one that imports golang.org/x/term;

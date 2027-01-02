@@ -179,6 +179,7 @@
 //	[GraphicsBackend]    images placed and deleted, latched until the next Flush
 //	[ViolationRecorder]  told of each clamped constraint violation (TestBackend records them)
 //	[CellMetrics]        the cell's size in pixels, read live
+//	[CellAspecter]       its shape alone, for a backend that knows no more
 //	[ClipboardWriter]    App.CopyToClipboard
 //	[ClipboardReader]    App.ReadClipboard; without it, ErrClipboardUnsupported
 //	[NativeHost]         native views, placed once per frame before Flush
