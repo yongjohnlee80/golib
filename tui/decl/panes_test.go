@@ -77,10 +77,11 @@ Window {
 // TestPanesChildrenNeedIds: a child without an id can't be arranged, and the refusal says so.
 func TestPanesChildrenNeedIds(t *testing.T) {
 	for body, want := range map[string]string{
+		`SplitPanes { }`:                  "at least one child",
+		`TabStrip { Text { text: "a" } }`: "its tabs are the host's",
+
 		`SplitPanes { Text { id: a; text: "a" } Text { text: "b" } }`: "child 1 has none",
-		`SplitPanes { }`:                                             "at least one child",
-		`TabStrip { Text { text: "a" } }`:                            "its tabs are the host's",
-		`SplitPanes { minimumWidth: -1; Text { id: a; text: "a" } }`: "whole number of cells",
+		`SplitPanes { minimumWidth: -1; Text { id: a; text: "a" } }`:  "whole number of cells",
 	} {
 		_, err := tuidecl.NewProgram(tuidecl.LayoutSource("main.qml", []byte("import tui 1.0\nWindow {\n"+body+"\n}")))
 		if err == nil || !strings.Contains(err.Error(), want) {
