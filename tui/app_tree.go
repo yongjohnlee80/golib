@@ -158,8 +158,8 @@ func (a *App) unmountTree(n *node) {
 			a.focus.bereft = parent.id
 		}
 	}
-	if focusedBefore == 0 {
-		return // nothing was focused; unmount cannot steal focus
+	if focusedBefore == 0 && a.focus.focused == 0 {
+		return // nothing was focused, nor sent a focus by a hook; unmount cannot steal focus
 	}
 	if _, alive := a.nodes[a.focus.focused]; alive {
 		return // focus survived the unmount, or an OnUnmount hook sent it somewhere that did

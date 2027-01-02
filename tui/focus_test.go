@@ -296,3 +296,22 @@ func TestAHookThatMovesTheFocusIsHeardOnce(t *testing.T) {
 		t.Errorf("the containers heard\n%q, want\n%q", got, want)
 	}
 }
+
+// TestAHookThatFocusesWhatGoesToo: nothing was focused, and a hook sends the focus to a component that is unmounted
+// with its own: the focus doesn't stay with one that is gone.
+func TestAHookThatFocusesWhatGoesToo(t *testing.T) {
+	t.Parallel()
+	a, b, left := newFocusProbe("a", Size{W: 2, H: 1}), newFocusProbe("b", Size{W: 2, H: 1}), newFocusProbe("left", Size{W: 2, H: 1})
+	a.onInit = func(_ *probe, ctx *Context) { ctx.OnUnmount(func() { ctx.FocusComponent(b) }) } // whichever goes first
+	b.onInit = func(_ *probe, ctx *Context) { ctx.OnUnmount(func() { ctx.FocusComponent(a) }) }
+	goes, root := NewFlex(Vertical), NewFlex(Vertical)
+	goes.Add(a, b)
+	root.Add(goes, left)
+	h := startApp(t, root, 8, 8)
+	h.onLoop(func() {})
+	if got := focusedID(h); got != 0 {
+		t.Fatalf("%v is focused before anything was", got)
+	}
+	h.onLoop(func() { root.Remove(goes) })
+	waitFor(t, "the focus with what is left", func() bool { return focusedID(h) == left.nodeID() })
+}
