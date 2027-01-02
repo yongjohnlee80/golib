@@ -2,6 +2,8 @@ module github.com/yongjohnlee80/golib
 
 go 1.26.12
 
+retract v0.8.74 // its QML type Panes has the name of a type of AutoDoc's plugin cards, which then end at their start
+
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/go-sql-driver/mysql v1.10.0
