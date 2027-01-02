@@ -16,7 +16,8 @@
 // XTGETTCAP RGB+Smulx, OSC 10/11, and the kitty query, fenced by DA1. Every
 // real terminal answers DA1, so healthy terminals never pay the probe
 // timeout (default 250ms, WithProbeTimeout). Degradation is per-capability,
-// not per-$TERM.
+// not per-$TERM. Inside tmux the terminal outside is asked about images, through
+// it, and waited for at most 100ms.
 //
 // # Input
 //

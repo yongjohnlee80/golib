@@ -26,6 +26,17 @@ type Cell struct {
 	// Face is the font family the cell is drawn in: 0 the window's, else an index into the App's
 	// face table (CellFacer, face.go). A terminal backend has no font to change and ignores it.
 	Face uint16
+	// Picture is the piece of an image the cell shows in place of its content, on a terminal that
+	// draws an image by its cells (Capabilities.PictureCells, graphics.go); zero for none. Content
+	// stays what the component painted there.
+	Picture PicturePiece
+}
+
+// PicturePiece is one cell's piece of an image: which image (Image.ID, 0 for none), and the row and
+// column of it among the cells the whole image takes.
+type PicturePiece struct {
+	ID       uint32
+	Row, Col uint16
 }
 
 // Continuation reports whether c is the right half of a wide cell.

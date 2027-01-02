@@ -186,17 +186,20 @@ func TestNative_StylerAndTwoViewsInOrder(t *testing.T) {
 	}
 }
 
-// No NativeHost: no stamping, no placements; the frame is the cells alone.
+// No NativeHost: no placements, and the frame is the cells alone. No stamping either on a terminal that
+// draws no images; one that does, or may, is stamped for what covers them (graphics.go).
 func TestNative_NothingOnAPlainBackend(t *testing.T) {
-	root := &box{rects: []Rect{{W: 4, H: 1}}}
-	root.Add(reporterBox{&box{view: "v", report: true, fill: "c"}})
-	h := startApp(t, root, 4, 1)
-	waitFor(t, "the cells", func() bool { return screenHas(h.tb, "cccc") })
-	var stamping bool
-	var n int
-	h.onLoop(func() { stamping, n = h.app.buf.stamping, len(h.app.native.natives) })
-	if stamping || n != 0 {
-		t.Fatalf("stamping %v, %d placements on a backend that hosts nothing", stamping, n)
+	for graphics, want := range map[Tri]bool{TriNo: false, TriUnknown: true, TriYes: true} {
+		root := &box{rects: []Rect{{W: 4, H: 1}}}
+		root.Add(reporterBox{&box{view: "v", report: true, fill: "c"}})
+		h := startOn(t, root, 4, 1, Capabilities{KittyGraphics: graphics})
+		waitFor(t, "the cells", func() bool { return screenHas(h.tb, "cccc") })
+		var stamping bool
+		var n int
+		h.onLoop(func() { stamping, n = h.app.buf.stamping, len(h.app.native.natives) })
+		if stamping != want || n != 0 {
+			t.Fatalf("images %v: stamping %v, %d placements on a backend that hosts nothing", graphics, stamping, n)
+		}
 	}
 }
 

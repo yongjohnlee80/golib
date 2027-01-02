@@ -3,6 +3,7 @@ package term
 import (
 	"bytes"
 	"fmt"
+	"math/rand/v2"
 	"strconv"
 
 	"github.com/yongjohnlee80/golib/tui"
@@ -32,10 +33,11 @@ type emitter struct {
 	// clip, new cells) sends no bytes.
 	placed map[uint32]bool
 	sent   map[uint32]uint64
+	seed   byte // of the numbers of the images drawn by their cells (placeholder.go)
 }
 
 func newEmitter(tmux bool) emitter {
-	return emitter{tmux: tmux, termVisible: true} // terminals start with the cursor shown
+	return emitter{tmux: tmux, termVisible: true, seed: byte(rand.IntN(254))} // terminals start with the cursor shown
 }
 
 // frame is one Flush's bytes: the cells, the images over them and the latched cursor, inside
@@ -98,11 +100,13 @@ func (e *emitter) emitCells(diff []tui.CellUpdate, unicodeCore bool) {
 			e.writeCUP(u.X, u.Y) // CUP only on discontinuity
 			e.forceAnchor = false
 		}
-		if !e.attrsKnown || u.Cell.Attrs != e.lastAttrs {
-			e.writeSGR(u.Cell.Attrs) // SGR only on attribute change
-			e.lastAttrs = u.Cell.Attrs
-			e.attrsKnown = true
+		if u.Cell.Picture.ID != 0 {
+			e.writePiece(u.Cell)
+			e.penX, e.penY = u.X+1, u.Y
+			e.penKnown = true
+			continue
 		}
+		e.setAttrs(u.Cell.Attrs)
 		content := tui.Shown(u.Cell.Content) // a control in a cell is drawn, never obeyed
 		if content == "" {
 			content = " "
@@ -116,6 +120,16 @@ func (e *emitter) emitCells(diff []tui.CellUpdate, unicodeCore bool) {
 			e.forceAnchor = true
 		}
 	}
+}
+
+// setAttrs writes the attributes the next cell has, where they aren't the terminal's already.
+func (e *emitter) setAttrs(a tui.CellAttrs) {
+	if e.attrsKnown && a == e.lastAttrs {
+		return
+	}
+	e.writeSGR(a)
+	e.lastAttrs = a
+	e.attrsKnown = true
 }
 
 // emitCursor writes the latched cursor state, within the same Write: its position, shape, colour

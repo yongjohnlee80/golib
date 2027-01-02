@@ -175,7 +175,14 @@ func (b *Backend) start(ctx context.Context) error {
 		b.input = ttyReader(in, b.done)
 	}
 
-	// 2. Alternate screen (unless inline mode).
+	// 2. What the terminal outside tmux is asked, before the screen changes (outsideQueries): its
+	// answers are the probe's from here on. Then the alternate screen (unless inline mode).
+	b.probing.Store(true)
+	if q := outsideQueries(b.cfg.env); q != "" {
+		if err := b.write([]byte(q)); err != nil {
+			return err
+		}
+	}
 	if b.cfg.altScreen {
 		if err := b.write([]byte("\x1b[?1049h")); err != nil {
 			return err

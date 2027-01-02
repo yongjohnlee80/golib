@@ -274,6 +274,11 @@ type Capabilities struct {
 	// proves nothing). Kitty KEYBOARD support is no evidence of it.
 	KittyGraphics Tri
 
+	// PictureCells: the terminal draws an image by its cells, each a placeholder for one piece of
+	// it (kitty's Unicode placeholders), so what is written into a cell later takes that piece's
+	// place. Probed, as KittyGraphics is.
+	PictureCells bool
+
 	// NativeViews: the backend draws native views over their cells (it is a NativeHost,
 	// native.go), so a component that reports one may paint only its background beneath it.
 	NativeViews bool
