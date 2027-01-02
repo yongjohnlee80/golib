@@ -16,8 +16,8 @@ on:
     branches: [canary]
   pull_request:
     branches: [main]
-  # Run by hand on a branch (gh workflow run go.yml --ref <branch>): only the windows, gui-windows and
-  # gui-macos jobs run, so a Windows or macOS change is tested there before it reaches canary.
+  # Run by hand on a branch (gh workflow run go.yml --ref <branch>): only the windows, macos, gui-windows
+  # and gui-macos jobs run, so a Windows or macOS change is tested there before it reaches canary.
   # discover runs every package's tests and lists which pass, to grow .github/windows-packages.txt,
   # .github/windows-gui-packages.txt and .github/macos-gui-packages.txt.
   workflow_dispatch:
@@ -362,7 +362,7 @@ jobs:
   # vfs/local watches with FSEvents on macOS, through cgo (ADR golib-vfs-0002): the Linux runner above
   # can only vet the cgo-less darwin build, so the watch itself is built and tested here, on a Mac.
   macos:
-    if: github.event_name == 'push' || (github.head_ref == 'canary' || startsWith(github.head_ref, 'release/'))
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.head_ref == 'canary' || startsWith(github.head_ref, 'release/'))
     name: macOS (cgo, vfs)
     runs-on: macos-latest
     steps:
@@ -384,6 +384,9 @@ jobs:
       # tui/pty's macOS open path (TIOCPTYGRANT/UNLK/GNAME) only runs here.
       - name: test tui/pty
         run: go test -race -count=2 -timeout 10m ./tui/pty/...
+
+      - name: test lsp
+        run: go test -race -count=1 -timeout 10m ./lsp/...
 
   # An API report, information only (README, "Versioning and stability"): apidiff on each module
   # from the merge base to this commit, written to the run's summary. While golib is alpha it never
