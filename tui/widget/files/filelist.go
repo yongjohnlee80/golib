@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 
 	"github.com/yongjohnlee80/golib/tui/widget/core"
 
@@ -99,6 +100,7 @@ type FileList struct {
 	st       FilePaneStyles
 	styled   bool
 	onCursor func(string, bool)
+	arriving bool // a listing is being shown: the cursor's place is its own, and no choice of the user's
 	onFile   func(string)
 	onDir    func(string)
 	// onLoad runs as a listing STARTS, before its rows are in: what was asked of the folder being
@@ -210,9 +212,7 @@ func (l *FileList) HandleEvent(ev tui.Event) bool {
 	got, _ := r.Value.(listing)
 	l.loading = ""
 	l.stopRead()
-	if l.show(got.dir, got.dirs, got.files, r.Err) {
-		l.placeWanted()
-	}
+	l.arrive(got.dir, got.dirs, got.files, r.Err)
 	return true
 }
 
@@ -389,9 +389,7 @@ func (l *FileList) loadThen(dir, want string) {
 	if !l.src.async() {
 		l.loading = ""
 		dirs, files, err := l.src.readDir(context.Background(), dir)
-		if l.show(dir, dirs, files, err) {
-			l.placeWanted()
-		}
+		l.arrive(dir, dirs, files, err)
 		return
 	}
 	if ctx == nil {
@@ -417,6 +415,26 @@ func (l *FileList) stopRead() {
 		l.stopList()
 		l.stopList = nil
 	}
+}
+
+// arrive shows a folder that was read, the cursor on the row that the load asked for.
+func (l *FileList) arrive(dir string, dirs, files []fileEntry, err error) {
+	// Set back whether or not the listing survives: an owner told of it may show another folder from its callback, whose
+	// arrival runs within this one when the source is read on the loop.
+	defer func(was bool) { l.arriving = was }(l.arriving)
+	l.arriving = true
+	if l.show(dir, dirs, files, err) {
+		l.placeWanted()
+	}
+}
+
+// folderShown reports whether p, an fs path, is the folder listed or one of its rows that is a folder: known to be one
+// without asking the source.
+func (l *FileList) folderShown(p string) bool {
+	if l.Loading() {
+		return false
+	}
+	return p == l.dir || slices.ContainsFunc(l.all, func(e fileEntry) bool { return e.dir && l.pathOf(e) == p })
 }
 
 // show puts a folder's rows in the list, the filter cleared and the cursor on
