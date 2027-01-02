@@ -63,6 +63,8 @@ var panesType = Type{
 		// golib's: the least cells of every pane; an arrangement with less room shows one pane alone
 		"minimumWidth":  setter("a Panes", cellsOf, (*core.Panes).SetMinimumWidth),
 		"minimumHeight": setter("a Panes", cellsOf, (*core.Panes).SetMinimumHeight),
+		// golib's: the borders as lines (the default), or blank, between children with frames of their own
+		"lines": setter("a Panes", boolOf, (*core.Panes).SetLines),
 	},
 }
 

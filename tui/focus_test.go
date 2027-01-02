@@ -272,3 +272,27 @@ func TestAncestorsHearOfAFocusTakenOutOfTheTree(t *testing.T) {
 		t.Errorf("the containers heard\n%q, want\n%q", got, want)
 	}
 }
+
+// TestAHookThatMovesTheFocusIsHeardOnce: an OnUnmount hook that sends the focus on, while its node is still there,
+// has the last word: the focus stays where it sent it, and the containers hear one loss and one gain.
+func TestAHookThatMovesTheFocusIsHeardOnce(t *testing.T) {
+	t.Parallel()
+	a, b, c := newFocusProbe("a", Size{W: 2, H: 1}), newFocusProbe("b", Size{W: 2, H: 1}), newFocusProbe("c", Size{W: 2, H: 1})
+	seen := &callLog{}
+	one, two := &lossHearer{Flex: NewFlex(Vertical), name: "one", seen: seen}, &lossHearer{Flex: NewFlex(Vertical), name: "two", seen: seen}
+	a.onInit = func(_ *probe, ctx *Context) { ctx.OnUnmount(func() { ctx.FocusComponent(c) }) }
+	one.Add(a, b) // b is what a repair would take
+	two.Add(c)
+	root := NewFlex(Vertical)
+	root.Add(one, two)
+	h := startApp(t, root, 8, 8)
+	h.inject(tabEv(false))
+	waitFor(t, "a focused", func() bool { return focusedID(h) == a.nodeID() })
+	h.onLoop(func() { one.Remove(a) })
+	waitFor(t, "c focused", func() bool { return focusedID(h) == c.nodeID() })
+	h.onLoop(func() {})
+	want := []string{"one gained=true within=true", "one gained=false within=false", "two gained=true within=true"}
+	if got := seen.get(); !slices.Equal(got, want) {
+		t.Errorf("the containers heard\n%q, want\n%q", got, want)
+	}
+}

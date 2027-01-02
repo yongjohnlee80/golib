@@ -72,6 +72,10 @@ func TestPanesShowTheirArrangement(t *testing.T) {
 	if got, want := firstRow(rows()), c+"│"+a; got != want {
 		t.Fatalf("c beside a: %q, want %q", got, want)
 	}
+	h.onLoop(func() { p.SetLines(false) })
+	if got, want := firstRow(rows()), c+" "+a; got != want {
+		t.Fatalf("without lines: %q, want %q", got, want)
+	}
 }
 
 // firstRow is the first line of s.

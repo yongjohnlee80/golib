@@ -149,6 +149,17 @@ func (p *Panes) SetDividerStyle(st style.Style) {
 	p.MarkDirty()
 }
 
+// SetLines draws the borders as lines, as they are by default, or leaves their cells blank: between panes that
+// each have a frame of their own. The pointer drags them either way.
+func (p *Panes) SetLines(on bool) {
+	p.glyphV, p.glyphH = " ", " "
+	if on {
+		p.glyphV, p.glyphH = "│", "─"
+	}
+	p.RequestLayout() // a line can be wider than a blank
+	p.MarkDirty()
+}
+
 // SetMinimumWidth and SetMinimumHeight give every pane one least size on an axis, in cells; below none is
 // none.
 func (p *Panes) SetMinimumWidth(cells int) { p.setMin(func(m *tui.Size) { m.W = max(cells, 0) }) }
@@ -440,7 +451,9 @@ func (p *Panes) Layout(c tui.Constraints) tui.Size {
 	// the commit stores it: Layout itself has no effect that outlives it
 	p.ctx.AfterLayout(panesCommitKey, func() {
 		p.rects, p.borders, p.size, p.sized = rects, borders, size, true
-		p.homeFocus() // the pane with the focus may have lost its room
+		if size.W > 0 && size.H > 0 {
+			p.homeFocus() // the pane with the focus may have lost its room
+		}
 	})
 	return c.Constrain(size)
 }
