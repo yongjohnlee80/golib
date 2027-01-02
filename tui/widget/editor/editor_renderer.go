@@ -188,6 +188,7 @@ type renderedKey struct {
 	pics   uint64          // the pictures laid (picGen): one arriving lays its block again
 	relay  uint64          // the host's asks (RelayRendered): each block's stamp taken again
 	policy tui.WidthPolicy // the measure's: unmounted, the default; mounted, the App's
+	aspect float32         // a cell's shape, which an image's rows are reckoned by
 }
 
 // renderedLayout is the Editor's text through its renderer: the display rows in order, and each
@@ -213,7 +214,7 @@ type renderedLayout struct {
 func (e *Editor) renderedKey(width int) renderedKey {
 	key := renderedKey{gen: e.renderGen, buf: e.core.Buffer(), rev: e.core.Revision(), width: width, typing: -1, theme: e.cellTheme(), pics: e.picGen, relay: e.relayGen}
 	if ctx := e.Context(); ctx != nil {
-		key.policy = ctx.WidthPolicy()
+		key.policy, key.aspect = ctx.WidthPolicy(), ctx.CellAspect()
 	}
 	if e.cells.typing() {
 		key.typing = e.core.buf.Ln

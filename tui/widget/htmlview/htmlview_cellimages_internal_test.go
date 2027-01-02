@@ -211,3 +211,20 @@ func TestAPicturesCellsHaveTheTerminalsShape(t *testing.T) {
 		<-done
 	}
 }
+
+// A page laid out is laid out again when the cells get another shape, at as many of them.
+func TestAPicturesRowsFollowTheCellsShape(t *testing.T) {
+	p := runPage(t, `<p><img alt="gull" src="`+widgettest.PNGURI(t, 80, 96)+`"></p>`, 40, 12, widgettest.Kitty)
+	rows := func(want int) func(string, map[uint32]tui.ImagePlacement) bool {
+		return func(_ string, imgs map[uint32]tui.ImagePlacement) bool {
+			for _, pl := range imgs {
+				return pl.Cols == 10 && pl.Rows == want
+			}
+			return false
+		}
+	}
+	p.waitFor("the picture at 8 by 16 a cell", rows(6))
+	p.tb.SetCellAspect(3)
+	p.tb.InjectResize(40, 12)
+	p.waitFor("the picture at 8 by 24 a cell", rows(4))
+}

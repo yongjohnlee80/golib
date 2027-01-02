@@ -59,7 +59,7 @@
 //     leaves a read unanswered is not asked again that session.
 //   - [tui.CursorColorSetter]: OSC 12 for an RGB colour, OSC 112 back to the terminal's own.
 //   - [tui.CellAspecter]: a cell's shape, from the pixels that the terminal gives with its size
-//     (TIOCGWINSZ); unknown where it gives none, and on Windows.
+//     (TIOCGWINSZ, or its in-band report, mode 2048); unknown where neither has them.
 //
 // It does not implement [tui.CellMetrics]: how many of its own pixels a cell takes says nothing of its
 // size in logical ones.

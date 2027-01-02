@@ -291,8 +291,8 @@ func TestTheBackendReadsTheTTYsEraseCharacter(t *testing.T) {
 	}
 }
 
-// TestTheShapeOfACellFollowsTheTerminal: read with the size, at the start and at each resize, also one
-// that changes the font alone and no count of cells.
+// TestTheShapeOfACellFollowsTheTerminal: read with the size, also when the font alone changed and no count
+// of cells. No pixels are no answer: what was known stays.
 func TestTheShapeOfACellFollowsTheTerminal(t *testing.T) {
 	master, slave := openBlockingPTY(t)
 	go func() { _, _ = io.Copy(io.Discard, master) }()
@@ -314,10 +314,63 @@ func TestTheShapeOfACellFollowsTheTerminal(t *testing.T) {
 	for _, c := range []struct {
 		px, py uint16
 		want   float32
-	}{{900, 1000, 20.0 / 9}, {1000, 1000, 2}, {0, 0, 0}} {
+	}{{900, 1000, 20.0 / 9}, {1000, 1000, 2}, {0, 0, 2}} {
 		give(100, 50, c.px, c.py)
 		if size, err := b.Size(); err != nil || size != (tui.Size{W: 100, H: 50}) || b.CellAspect() != c.want {
 			t.Errorf("%d by %d pixels: %v, %v, shape %v, want %v", c.px, c.py, size, err, b.CellAspect(), c.want)
 		}
+	}
+}
+
+// TestAnotherShapeOfTheSameCellsIsAResize: the size is looked at again as the terminal gets the focus. A
+// font that has changed the shape of the cells alone is told as a resize, and nothing changed is not.
+func TestAnotherShapeOfTheSameCellsIsAResize(t *testing.T) {
+	master, slave := openBlockingPTY(t)
+	go func() { _, _ = io.Copy(io.Discard, master) }()
+	give := func(px uint16) {
+		t.Helper()
+		if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: 100, Row: 50, Xpixel: px, Ypixel: 1000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	give(900)
+	b, err := Open(WithTTY(slave, slave), WithProbeTimeout(50*time.Millisecond), WithoutAltScreen())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Stop() })
+	next := func() tui.Event {
+		t.Helper()
+		select {
+		case ev := <-b.Events():
+			return ev
+		case <-time.After(5 * time.Second):
+			t.Fatal("no event came")
+			return nil
+		}
+	}
+	in := tui.Event(tui.FocusEvent{Gained: true, Terminal: true})
+	focus := func() {
+		t.Helper()
+		if _, err := master.WriteString("\x1b[I"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	focus()
+	if _, err := master.WriteString("x"); err != nil {
+		t.Fatal(err)
+	}
+	if a, z := next(), next(); a != in || z != tui.Event(tui.KeyEvent{Code: 'x', Text: "x"}) {
+		t.Fatalf("%#v and %#v; want the focus, and the key right after it", a, z)
+	}
+	give(1000)
+	focus()
+	resize := tui.Event(tui.ResizeEvent{W: 100, H: 50})
+	// the size comes first when the input had been quiet for long
+	if a, z := next(), next(); !(a == in && z == resize || a == resize && z == in) || b.CellAspect() != 2 {
+		t.Errorf("%#v and %#v, shape %v; want the focus, a resize of the same cells, and 2", a, z, b.CellAspect())
 	}
 }

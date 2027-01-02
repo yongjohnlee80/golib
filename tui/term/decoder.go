@@ -58,6 +58,10 @@ type decoder struct {
 	// backend uses it for the opportunistic size re-check.
 	onFocusIn func()
 
+	// sized, when set, takes the size in pixels that an in-band report gives with the size in cells, before
+	// its event.
+	sized func(cells, pixels tui.Size)
+
 	ss3 bool // ESC O seen; next byte is the SS3 final
 
 	// optionFold turns the characters Option+letter types on a US Mac keyboard back into
@@ -324,6 +328,9 @@ func (d *decoder) csiDispatch(a *vtparse.Action) {
 		if a.Param(0, 0) == 48 {
 			rows, cols := a.Param(1, 0), a.Param(2, 0)
 			if rows > 0 && cols > 0 {
+				if d.sized != nil {
+					d.sized(tui.Size{W: cols, H: rows}, tui.Size{W: a.Param(4, 0), H: a.Param(3, 0)})
+				}
 				d.emit(tui.ResizeEvent{W: cols, H: rows})
 			}
 		}

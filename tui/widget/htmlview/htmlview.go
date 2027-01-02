@@ -796,8 +796,9 @@ func (v *HTMLView) endDrag() {
 func (v *HTMLView) Layout(c tui.Constraints) tui.Size {
 	v.w = kit.FillW(c)
 	v.h = kit.FillH(c)
-	if c, ok := v.layout.(*cellHTML); ok && c.src != nil && c.imgs.Drawn() != c.laidDrawn {
-		c.layOut() // mounted on a terminal that draws images since it was laid out: its pictures now
+	if c, ok := v.layout.(*cellHTML); ok && c.src != nil && (c.imgs.Drawn() != c.laidDrawn || c.laidDrawn && c.imgs.CellSize() != c.laidCell) {
+		// mounted on a terminal that draws images since it was laid out, or its cells have another shape
+		c.layOut()
 	}
 	if cells, ok := v.layout.(HTMLLayoutCells); ok {
 		cells.SetWidth(float32(v.w))

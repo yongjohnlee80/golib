@@ -350,26 +350,36 @@ func (b *Backend) querySize() (tui.Size, error) {
 	}
 	size, px, err := fdSize(b.outFile)
 	if err == nil {
-		b.aspect.Store(math.Float32bits(cellAspect(size, px)))
+		b.noteAspect(size, px)
 	}
 	return size, err
 }
 
-// cellAspect is a cell's height over its width on a terminal of size cells and px pixels, 0 when px
-// says nothing of it: none, or a shape that no cell has (some terminals count their margins in).
-func cellAspect(size, px tui.Size) float32 {
-	if size.W <= 0 || size.H <= 0 || px.W <= 0 || px.H <= 0 {
-		return 0
+// noteAspect keeps the shape of a cell on a terminal of size cells and px pixels. Zero pixels are no
+// answer: the system's may be missing where the terminal's own report (mode 2048) has them, or the other
+// way round, and what was known stays.
+func (b *Backend) noteAspect(size, px tui.Size) {
+	if px.W > 0 && px.H > 0 {
+		b.aspect.Store(math.Float32bits(cellAspect(size, px)))
 	}
-	a := float32(px.H) / float32(size.H) * float32(size.W) / float32(px.W)
-	if a < 1 || a > 4 {
-		return 0
-	}
-	return a
 }
 
-// CellAspect implements tui.CellAspecter: the shape of a cell as the size was last read, which is at
-// each resize.
+// cellAspect is a cell's height over its width on a terminal of size cells and px pixels, 0 when px
+// says nothing of it: none, or a shape that no cell has. A cell takes whole pixels; what is left over is
+// the window's margin, which some terminals count in.
+func cellAspect(size, px tui.Size) float32 {
+	if size.W <= 0 || size.H <= 0 {
+		return 0
+	}
+	w, h := px.W/size.W, px.H/size.H
+	if w <= 0 || h < w || h > 4*w {
+		return 0
+	}
+	return float32(h) / float32(w)
+}
+
+// CellAspect implements tui.CellAspecter: the shape of a cell as the size was last read or reported. A
+// ResizeEvent follows each change.
 func (b *Backend) CellAspect() float32 { return math.Float32frombits(b.aspect.Load()) }
 
 // Capabilities reports the negotiated profile. Constant after Start.

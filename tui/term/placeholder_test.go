@@ -221,6 +221,8 @@ func TestTheShapeOfATerminalsCells(t *testing.T) {
 		want     float32
 	}{
 		{"kitty's", tui.Size{W: 100, H: 50}, tui.Size{W: 900, H: 1000}, 20.0 / 9},
+		{"ghostty's, its margins counted in", tui.Size{W: 159, H: 47}, tui.Size{W: 1600, H: 1000}, 2.1},
+		{"fewer pixels than cells", tui.Size{W: 100, H: 50}, tui.Size{W: 99, H: 1000}, 0},
 		{"square", tui.Size{W: 10, H: 10}, tui.Size{W: 100, H: 100}, 1},
 		{"none given", tui.Size{W: 100, H: 50}, tui.Size{}, 0},
 		{"one of two given", tui.Size{W: 100, H: 50}, tui.Size{W: 900}, 0},

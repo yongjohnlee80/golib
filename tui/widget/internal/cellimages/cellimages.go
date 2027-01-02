@@ -108,6 +108,15 @@ func (m *Loader) CellPixels() (w, h float64) {
 	return pixelsW, pixelsH
 }
 
+// CellSize is CellPixels, comparable: what a layout of images was reckoned by; zero for no loader.
+func (m *Loader) CellSize() [2]float64 {
+	if m == nil || m.host == nil {
+		return [2]float64{}
+	}
+	w, h := m.CellPixels()
+	return [2]float64{w, h}
+}
+
 // Entry is src's image, its load started on first sight.
 func (m *Loader) Entry(src string) *Image {
 	if e, ok := m.entries[src]; ok {
