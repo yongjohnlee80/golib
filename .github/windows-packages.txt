@@ -28,6 +28,8 @@
 ./highlight
 ./internal/audit
 ./logger
+./lsp
+./lsp/jsonrpc
 ./msgpack
 ./paths
 ./parse

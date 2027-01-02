@@ -60,6 +60,7 @@ go get github.com/yongjohnlee80/golib
 | [`server/ws`](server/ws/README.md) | WebSocket transport — endpoints as ordinary routes on the HTTP core | [README](server/ws/README.md) |
 | [`server/rpc`](server/rpc/README.md) | RPC transport core over a pluggable wire codec: bounded dispatch, gate hook, polite drain | [README](server/rpc/README.md) |
 | [`server/rpc/msgpackrpc`](server/rpc/msgpackrpc/README.md) | msgpack-RPC wire codec — the framing Neovim's `sockconnect` speaks natively | [README](server/rpc/msgpackrpc/README.md) |
+| [`lsp`](lsp/README.md) | A client for language servers: starts and keeps one for a folder, sends what changed in the open files, and asks about a text at one count of changes; `lsp/jsonrpc` underneath, `lsp/lsptest` to test with | [README](lsp/README.md) |
 | [`parse`](parse/README.md) | A streaming lexer core, plus the scanner and positions golib's hand-written parsers share | [README](parse/README.md) |
 | [`parse/js`](parse/js/README.md) | The C-family expression and statement grammar, dialects as data, embeddable | [README](parse/js/README.md) |
 | [`parse/qml`](parse/qml/README.md) | A faithful QML parser into a plain data tree | [README](parse/qml/README.md) |
