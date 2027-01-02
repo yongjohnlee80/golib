@@ -117,11 +117,33 @@ func TestAnImagesCellsKeepTheirText(t *testing.T) {
 	root := &box{rects: []Rect{{W: 4, H: 1}, {X: 4, W: 1, H: 1}}}
 	root.Add(&wideUnderImage{&imageBox{&box{}, Image{ID: 5, PNG: []byte("x"), Version: 1}}}, &box{fill: "-"}) // one painted after it, beside it
 	h := startPictures(t, root, 5, 1, true)
-	h.waitPieces("its pieces", "00010203-\n")
+	h.waitPieces("its pieces", "00010203--\n")
 	row := h.tb.Snapshot()[0]
 	for x, want := range []string{"a", " ", " ", "b"} {
 		if row[x].Content != want || row[x].Width != 1 {
 			t.Errorf("cell %d: %q, %d wide; want %q, 1", x, row[x].Content, row[x].Width, want)
+		}
+	}
+}
+
+// A wide character of what lies under an image, half of it beside the image: that half is a blank of its
+// own, on either side.
+func TestHalfAWideCharacterBesideAnImageIsBlank(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		at    Rect
+		want  string
+		blank int
+	}{
+		{"its right half", Rect{W: 2, H: 1}, "0001  bb\n", 2},
+		{"its left half", Rect{X: 2, W: 2, H: 1}, "aa  0001\n", 1},
+	} {
+		root := &box{rects: []Rect{{W: 4, H: 1}, c.at}}
+		root.Add(&wideUnderImage{&imageBox{&box{}, Image{}}}, &imageBox{&box{}, Image{ID: 5, PNG: []byte("x"), Version: 1}})
+		h := startPictures(t, root, 4, 1, true)
+		h.waitPieces(c.name, c.want)
+		if got := h.tb.Snapshot()[0][c.blank]; got.Content != " " || got.Width != 1 {
+			t.Errorf("%s: %q, %d wide; want a blank", c.name, got.Content, got.Width)
 		}
 	}
 }
